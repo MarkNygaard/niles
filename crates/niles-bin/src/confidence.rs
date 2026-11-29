@@ -691,6 +691,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_batch_that_partly_runs_says_so() {
+        let follow_ups = FollowUps::default();
+        let asking = asking(&follow_ups);
+        let (good, ran) = Stub::new("good", Effect::Acts);
+        let (mut bad, _bad_ran) = Stub::new("bad", Effect::Acts);
+        bad.result = json!({"error": "The TV is off."});
+        let registry = registry_with(vec![good, bad]);
+        for name in ["good", "bad"] {
+            assert!(matches!(
+                asking.gate(
+                    &call(name, json!({"how_sure": "guessing"})),
+                    &registry,
+                    Before::NothingHeld
+                ),
+                Gate::Held(_)
+            ));
+        }
+        let timers = timers();
+        let reply = answered(&follow_ups, &timers, peer(), "yes", Some("mark")).await;
+        assert_eq!(
+            reply,
+            Some("I could only do part of that. The TV is off.".into())
+        );
+        assert_eq!(*ran.lock(), vec![json!({})], "the one that could, ran");
+    }
+
+    #[tokio::test]
     async fn no_drops_it() {
         let follow_ups = FollowUps::default();
         let asking = asking(&follow_ups);
