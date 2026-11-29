@@ -35,6 +35,36 @@ If Niles heard only a word or two that do not look like a command, it
 says "Sorry?" and does nothing. Just after a restart it may say "Still
 waking up, try again in a moment." while it learns what devices there are.
 
+## When Niles asks first
+
+A fixed phrasing is done at once. When Niles's model handles what you
+said, it also says how sure it is that it understood you:
+
+- **Sure**: Niles does it and tells you what it did, such as "Timer set
+  for ten minutes." If it got it wrong, undo it the usual way.
+- **Probably** or **guessing**: Niles does nothing yet and asks, such as
+  "Did you want a ten-minute timer?"
+
+Say "yes" (or "yeah", "go ahead") and Niles does exactly what it asked
+about, without asking the model again. Say "no" and it drops it. Anything
+else lets the question go and is taken as a new request.
+
+Some things are hard to undo, so Niles always asks first, however sure it
+is: a door lock, an alarm, and anything that unlocks or disarms. For a
+tool from an add-on or a tool server, that is any tool whose name or
+description talks about a lock or an alarm, unless the tool server says it
+only reads.
+
+Answer without the wake word while the ring listens, or say "Niles, yes"
+within a minute. When Niles knew the voice that asked, only that voice can
+answer. A question is forgotten after a minute, or if Niles restarts.
+
+When Niles can't do something it says so, such as "I couldn't set that
+timer." It never repeats your request back as if it were done.
+
+This is for spoken requests. Typed words aren't misheard, so the chat acts
+on what you typed.
+
 ## Lights
 
 | What you want | Say |
@@ -125,6 +155,10 @@ sound plays through it. "Stop the music" never turns off the TV.
 - "list my timers", "what timers do I have"
 - "cancel the pasta timer", "cancel the timer"
 - "stop"
+
+A timer request the fixed phrasings miss, such as "set a timer for ten
+minutes" with someone talking over the end of it, goes to the model, which
+sets the timer too.
 
 Units are seconds, minutes and hours, in whole numbers. A finished timer
 rings with a chime every few seconds in the room it was set from, until

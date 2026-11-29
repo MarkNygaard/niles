@@ -17,8 +17,8 @@ use crate::prompt::{
 use crate::recognition::SpeakerIdentifier;
 use crate::satellites::SatelliteRegistry;
 use crate::{
-    approvals, artifacts, assistant, chat_log, conversation, courtesy, follow_up, last_target,
-    music, profile, response, review, speak, speakers, tv,
+    approvals, artifacts, assistant, chat_log, confidence, conversation, courtesy, follow_up,
+    last_target, music, profile, response, review, speak, speakers, tv,
 };
 use chrono::{Timelike, Utc};
 use niles_capabilities::CapabilityLoader;
@@ -291,10 +291,6 @@ fn logged_reply(response: &str, trace: &[crate::review::ToolTrace]) -> String {
 /// matched but resolved no target device — e.g. "living room ceiling light"
 /// makes Tier 0 grab "living room ceiling" as the room (no such devices);
 /// rather than dead-ending, the LLM resolves the real `living_room/ceiling`.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one Tier 1 turn; its outcomes (done, hand-off, escalate) share the messages built first"
-)]
 pub(crate) async fn dispatch_tier1(
     ctx: &DispatchCtx,
     peer: SocketAddr,
@@ -302,6 +298,38 @@ pub(crate) async fn dispatch_tier1(
     origin_room: Option<&RoomName>,
     thread: &conversation::Thread,
     speaker: &SpeakerContext,
+) -> Option<String> {
+    let started = Instant::now();
+    let asking = confidence::Asking::for_turn(&ctx.follow_ups, started);
+    let reply = tier1_reply(
+        ctx,
+        peer,
+        text,
+        origin_room,
+        thread,
+        speaker,
+        asking.as_ref(),
+    )
+    .await;
+    // Whatever answered, a turn that held a call for a yes asks about it.
+    match &asking {
+        Some(asking) => asking.asked(reply),
+        None => reply,
+    }
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one Tier 1 turn; its outcomes (done, hand-off, escalate) share the messages built first"
+)]
+async fn tier1_reply(
+    ctx: &DispatchCtx,
+    peer: SocketAddr,
+    text: &str,
+    origin_room: Option<&RoomName>,
+    thread: &conversation::Thread,
+    speaker: &SpeakerContext,
+    asking: Option<&confidence::Asking<'_>>,
 ) -> Option<String> {
     tracing::info!("[{peer}] dispatching to Tier 1 LLM: {text:?}");
     let system_prompt = turn_system_prompt(ctx, text, origin_room, thread, speaker).await;
@@ -340,8 +368,14 @@ pub(crate) async fn dispatch_tier1(
         }
     }
     let mut messages = Vec::new();
+    // The fast model is told how sure it must be on a spoken turn; the
+    // assistant is never given the field.
     messages.push(Message::System {
-        content: system_prompt.clone(),
+        content: if asking.is_some() {
+            format!("{system_prompt}{}", confidence::PROMPT)
+        } else {
+            system_prompt.clone()
+        },
     });
     messages.extend(ctx.conversation.recent_messages(thread));
     messages.push(Message::User {
@@ -368,6 +402,7 @@ pub(crate) async fn dispatch_tier1(
         MAX_TOOL_ITERATIONS,
         None,
         &hand_off,
+        asking,
     )
     .await
     {
@@ -382,6 +417,11 @@ pub(crate) async fn dispatch_tier1(
             tracing::info!(
                 "[{peer}] the fast model reached for {tool}; \"{text}\" goes to the assistant"
             );
+            // The assistant starts the turn again, so nothing the fast
+            // model held may run on a later yes.
+            if let Some(asking) = asking {
+                asking.let_go();
+            }
             if let Some(reply) =
                 ask_assistant(ctx, peer, text, thread, speaker, &system_prompt, &[]).await
             {
@@ -401,6 +441,7 @@ pub(crate) async fn dispatch_tier1(
                 MAX_TOOL_ITERATIONS,
                 None,
                 &[],
+                asking,
             )
             .await
             {
@@ -424,6 +465,7 @@ pub(crate) async fn dispatch_tier1(
                         MAX_TOOL_ITERATIONS,
                         Some(niles_tools::escalate::ESCALATE_TOOL_NAME),
                         &[],
+                        asking,
                     )
                     .await
                     {

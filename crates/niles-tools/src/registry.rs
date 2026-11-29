@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, RwLock};
 
 pub struct ToolRegistry {
-    tools: HashMap<String, Box<dyn Tool>>,
+    tools: HashMap<String, Arc<dyn Tool>>,
     dynamic: DynamicTools,
 }
 
@@ -174,7 +174,16 @@ impl ToolRegistry {
     /// it is replaced (last writer wins).
     pub fn register(&mut self, tool: Box<dyn Tool>) {
         let name = tool.descriptor().name;
-        self.tools.insert(name, tool);
+        self.tools.insert(name, Arc::from(tool));
+    }
+
+    /// The tool a call by this name runs: a built-in, else an added tool offered now. What a
+    /// call held for a yes keeps, so the yes runs exactly it.
+    pub fn tool(&self, name: &str) -> Option<Arc<dyn Tool>> {
+        self.tools
+            .get(name)
+            .cloned()
+            .or_else(|| self.dynamic.find(name))
     }
 
     /// All registered tools, as `niles_llm::Tool` wire types ready to
@@ -254,12 +263,8 @@ impl ToolRegistry {
     /// Dispatch a `ToolCall`. Returns the JSON value the tool produced;
     /// the caller wraps it in `Message::Tool { tool_call_id, content }`.
     pub async fn execute(&self, call: &niles_llm::ToolCall) -> Result<serde_json::Value> {
-        if let Some(tool) = self.tools.get(&call.name) {
-            return tool.execute(call.arguments.clone()).await;
-        }
         let tool = self
-            .dynamic
-            .find(&call.name)
+            .tool(&call.name)
             .ok_or_else(|| Error::UnknownTool(call.name.clone()))?;
         tool.execute(call.arguments.clone()).await
     }
@@ -322,6 +327,39 @@ mod tests {
         };
         let result = reg.execute(&call).await.unwrap();
         assert_eq!(result["ok"], 1);
+    }
+
+    #[test]
+    fn tool_finds_a_builtin_and_an_offered_added_tool() {
+        let mut reg = ToolRegistry::new();
+        reg.register(Box::new(StubTool {
+            name: "builtin".into(),
+        }));
+        let dynamic = DynamicTools::new();
+        reg.attach_dynamic(dynamic.clone());
+        dynamic.set(
+            "plugin",
+            vec!["electricity".into()],
+            vec![Arc::new(StubTool {
+                name: "added".into(),
+            }) as Arc<dyn Tool>],
+        );
+
+        assert!(reg.tool("builtin").is_some());
+        assert!(reg.tool("added").is_some());
+        assert!(reg.tool("ghost").is_none());
+    }
+
+    #[test]
+    fn a_builtin_states_its_effect_by_name() {
+        let reading = StubTool {
+            name: "get_weather".into(),
+        };
+        assert_eq!(reading.effect(), crate::effect::Effect::Reads);
+        let acting = StubTool {
+            name: "set_room".into(),
+        };
+        assert_eq!(acting.effect(), crate::effect::Effect::Acts);
     }
 
     #[test]

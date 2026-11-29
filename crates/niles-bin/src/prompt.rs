@@ -365,7 +365,9 @@ switches, scenes, and timers in a private home via the tools \
 provided. Be concise and action-oriented: when the user asks you \
 to do something, call the appropriate tool rather than describing \
 what you would do. Say something is done only when a tool call in \
-this turn did it; when none of your tools can do it, say so plainly. \
+this turn did it; when none of your tools can do it, say so plainly \
+(\"I couldn't set that timer.\"), and never repeat the request back as \
+if it were done. \
 Never invent device names — use the listing tools to discover what \
 exists.
 
@@ -1330,6 +1332,12 @@ mod system_prompt_tests {
         assert!(
             NILES_SYSTEM_PERSONA.contains("done only when a tool call in this turn did it"),
             "a claim the house doesn't back is worse than no answer"
+        );
+        // And this morning it echoed "Set a timer for ten minutes." back
+        // as if the timer were set.
+        assert!(
+            NILES_SYSTEM_PERSONA.contains("never repeat the request back"),
+            "an echoed request sounds done when nothing was"
         );
     }
 

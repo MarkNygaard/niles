@@ -280,6 +280,7 @@ impl Assistant {
         own: ToolRegistry,
         secrets: Option<Arc<niles_db::PostgresSecrets>>,
         search: niles_tools::Search,
+        follow_ups: Arc<crate::follow_up::FollowUps>,
     ) -> anyhow::Result<Self> {
         let turns: Turns = Arc::default();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -295,6 +296,7 @@ impl Assistant {
                 tools,
                 own: Arc::new(own),
                 turns: turns.clone(),
+                follow_ups,
             });
         tokio::spawn(async move {
             if let Err(e) = axum::serve(listener, app).await {
@@ -457,6 +459,7 @@ struct McpState {
     tools: Arc<ToolRegistry>,
     own: Arc<ToolRegistry>,
     turns: Turns,
+    follow_ups: Arc<crate::follow_up::FollowUps>,
 }
 
 async fn serve_mcp(
@@ -479,6 +482,18 @@ async fn serve_mcp(
     let Some(grant) = grant else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
+    // A spoken turn's call that is hard to undo waits for a yes, as the
+    // fast model's does. Only the house's tools are checked: the `own`
+    // artifact tools never lock anything, and `mcp::call` looks in
+    // `state.tools` first anyway.
+    if let Some(reply) = crate::confidence::hold_hard_to_undo(
+        &state.tools,
+        &state.follow_ups,
+        grant.asker.as_ref(),
+        &message,
+    ) {
+        return Json(reply).into_response();
+    }
     // So a turn that runs out of time shows where its time went; never
     // the arguments, which are the person's.
     let logged = if grant.tools.is_none() {
@@ -833,6 +848,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
             ToolRegistry::new(),
             None,
             niles_tools::Search::live(store.clone()),
+            Arc::default(),
         )
         .await
         .unwrap();
@@ -900,6 +916,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
             ToolRegistry::new(),
             None,
             niles_tools::Search::none(),
+            Arc::default(),
         )
         .await
         .unwrap();
@@ -982,6 +999,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
             ToolRegistry::new(),
             None,
             niles_tools::Search::none(),
+            Arc::default(),
         )
         .await
         .unwrap();
@@ -1009,6 +1027,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
             review_tools(),
             None,
             niles_tools::Search::none(),
+            Arc::default(),
         )
         .await
         .unwrap();
@@ -1049,6 +1068,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
             ToolRegistry::new(),
             None,
             niles_tools::Search::none(),
+            Arc::default(),
         )
         .await
         .unwrap();
@@ -1210,6 +1230,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
             tools: Arc::new(house()),
             own: Arc::new(own),
             turns: Turns::default(),
+            follow_ups: Arc::default(),
         };
         let token = TurnToken::issue(
             &state.turns,

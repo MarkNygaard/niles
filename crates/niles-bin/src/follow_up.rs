@@ -6,10 +6,13 @@
 //! what went wrong the day a television woke it fifty-three times, so an
 //! answer is only taken when Niles really is waiting for one, from the
 //! voice it asked, and only for a few rounds in a row.
+//!
+//! Niles also keeps, beside the question, the calls it asked about, so a
+//! yes runs exactly them.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Host-side expiry for a stored question. The satellite itself stops
@@ -57,6 +60,23 @@ pub(crate) enum Verdict {
 #[derive(Default)]
 pub(crate) struct FollowUps {
     waiting: Mutex<HashMap<IpAddr, Asked>>,
+    held: Mutex<HashMap<IpAddr, Held>>,
+}
+
+/// One call held for a yes: the tool itself and the arguments the model
+/// sent, without `how_sure`.
+pub(crate) struct HeldCall {
+    pub(crate) name: String,
+    pub(crate) tool: Arc<dyn niles_tools::Tool>,
+    pub(crate) args: serde_json::Value,
+}
+
+/// What Niles asked about at one satellite.
+pub(crate) struct Held {
+    /// The voice asked, when it was known: only it may answer.
+    pub(crate) asker: Option<String>,
+    pub(crate) calls: Vec<HeldCall>,
+    at: Instant,
 }
 
 impl FollowUps {
@@ -93,6 +113,87 @@ impl FollowUps {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<IpAddr, Asked>> {
         self.waiting.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Keep `call` waiting for a yes at `peer`. The calls held in one
+    /// turn add up; another voice's newer question replaces an older one,
+    /// because the satellite listens for the newest.
+    pub(crate) fn hold(&self, peer: SocketAddr, asker: Option<String>, call: HeldCall) {
+        let now = Instant::now();
+        let mut all = self.lock_held();
+        let fresh = match all.get(&peer.ip()) {
+            Some(h) => h.asker != asker || now.duration_since(h.at) > WAITING,
+            None => true,
+        };
+        if fresh {
+            all.insert(
+                peer.ip(),
+                Held {
+                    asker,
+                    calls: Vec::new(),
+                    at: now,
+                },
+            );
+        }
+        let entry = all
+            .get_mut(&peer.ip())
+            .expect("inserted above when missing");
+        if !entry
+            .calls
+            .iter()
+            .any(|c| c.name == call.name && c.args == call.args)
+        {
+            entry.calls.push(call);
+        }
+        entry.at = now;
+    }
+
+    /// Whether anything is held at `peer` from `since` on: this turn's,
+    /// not a question left over from an earlier one.
+    pub(crate) fn held_since(&self, peer: SocketAddr, since: Instant) -> bool {
+        self.lock_held()
+            .get(&peer.ip())
+            .is_some_and(|h| h.at >= since)
+    }
+
+    /// The calls waiting for a yes at `peer`, for `answering` to run.
+    /// Taken: one question, one answer. Another voice's, or a voice that
+    /// wasn't recognised when the asker was known, leaves them waiting.
+    pub(crate) fn take_held(&self, peer: SocketAddr, answering: Option<&str>) -> Option<Held> {
+        self.take_held_at(peer, answering, Instant::now())
+    }
+
+    fn take_held_at(
+        &self,
+        peer: SocketAddr,
+        answering: Option<&str>,
+        now: Instant,
+    ) -> Option<Held> {
+        let mut all = self.lock_held();
+        let held = all.get(&peer.ip())?;
+        let lapsed = now.duration_since(held.at) > WAITING;
+        let other_voice = held.asker.as_deref().is_some_and(|a| answering != Some(a));
+        if lapsed {
+            all.remove(&peer.ip());
+            return None;
+        }
+        if other_voice {
+            return None;
+        }
+        all.remove(&peer.ip())
+    }
+
+    /// Forget what is held at `peer` from `since` on: the turn went to
+    /// the assistant, which starts it again.
+    pub(crate) fn drop_held_since(&self, peer: SocketAddr, since: Instant) {
+        let mut all = self.lock_held();
+        if all.get(&peer.ip()).is_some_and(|h| h.at >= since) {
+            all.remove(&peer.ip());
+        }
+    }
+
+    fn lock_held(&self) -> std::sync::MutexGuard<'_, HashMap<IpAddr, Held>> {
+        self.held.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -231,5 +332,135 @@ mod tests {
         let other: SocketAddr = "192.168.69.189:40000".parse().unwrap();
         assert!(waiting.take(other).is_none());
         assert!(waiting.take(peer()).is_some());
+    }
+
+    struct Echo;
+
+    #[async_trait::async_trait]
+    impl niles_tools::Tool for Echo {
+        fn descriptor(&self) -> niles_tools::ToolDescriptor {
+            niles_tools::ToolDescriptor {
+                name: "echo".into(),
+                description: "echo".into(),
+                parameters: serde_json::json!({}),
+            }
+        }
+
+        async fn execute(&self, args: serde_json::Value) -> niles_tools::Result<serde_json::Value> {
+            Ok(args)
+        }
+    }
+
+    fn held_call(name: &str, args: serde_json::Value) -> HeldCall {
+        HeldCall {
+            name: name.into(),
+            tool: Arc::new(Echo),
+            args,
+        }
+    }
+
+    #[test]
+    fn a_held_call_is_answered_once() {
+        let follow_ups = FollowUps::default();
+        follow_ups.hold(
+            peer(),
+            None,
+            held_call("set_timer", serde_json::json!({"duration_seconds": 600})),
+        );
+        assert!(follow_ups.take_held(peer(), None).is_some());
+        assert!(follow_ups.take_held(peer(), None).is_none());
+    }
+
+    #[test]
+    fn a_held_call_lapses_with_the_question() {
+        let follow_ups = FollowUps::default();
+        follow_ups.hold(peer(), None, held_call("set_timer", serde_json::json!({})));
+        let later = Instant::now() + WAITING + Duration::from_secs(1);
+        assert!(follow_ups.take_held_at(peer(), None, later).is_none());
+    }
+
+    #[test]
+    fn only_the_voice_asked_may_answer() {
+        let follow_ups = FollowUps::default();
+        follow_ups.hold(
+            peer(),
+            Some("mark".into()),
+            held_call("set_timer", serde_json::json!({})),
+        );
+        assert!(follow_ups.take_held(peer(), Some("majse")).is_none());
+        assert!(follow_ups.take_held(peer(), None).is_none());
+        assert!(follow_ups.held_since(peer(), Instant::now() - Duration::from_secs(1)));
+        assert!(follow_ups.take_held(peer(), Some("mark")).is_some());
+    }
+
+    #[test]
+    fn an_unknown_asker_is_answered_by_anybody() {
+        let follow_ups = FollowUps::default();
+        follow_ups.hold(peer(), None, held_call("set_timer", serde_json::json!({})));
+        assert!(follow_ups.take_held(peer(), Some("anybody")).is_some());
+    }
+
+    #[test]
+    fn calls_held_in_one_turn_add_up_and_a_repeat_is_held_once() {
+        let follow_ups = FollowUps::default();
+        follow_ups.hold(
+            peer(),
+            None,
+            held_call("set_timer", serde_json::json!({"duration_seconds": 600})),
+        );
+        follow_ups.hold(
+            peer(),
+            None,
+            held_call("set_device", serde_json::json!({"on": true})),
+        );
+        follow_ups.hold(
+            peer(),
+            None,
+            held_call("set_timer", serde_json::json!({"duration_seconds": 600})),
+        );
+        let held = follow_ups.take_held(peer(), None).expect("held");
+        assert_eq!(held.calls.len(), 2);
+    }
+
+    #[test]
+    fn another_voices_hold_replaces_the_older_one() {
+        let follow_ups = FollowUps::default();
+        follow_ups.hold(
+            peer(),
+            Some("mark".into()),
+            held_call("set_timer", serde_json::json!({})),
+        );
+        follow_ups.hold(
+            peer(),
+            Some("majse".into()),
+            held_call("set_device", serde_json::json!({})),
+        );
+        assert!(follow_ups.take_held(peer(), Some("mark")).is_none());
+        let held = follow_ups.take_held(peer(), Some("majse")).expect("held");
+        assert_eq!(held.calls.len(), 1);
+        assert_eq!(held.calls[0].name, "set_device");
+    }
+
+    #[test]
+    fn each_satellite_holds_its_own() {
+        let follow_ups = FollowUps::default();
+        follow_ups.hold(peer(), None, held_call("set_timer", serde_json::json!({})));
+        let other: SocketAddr = "192.168.69.189:40000".parse().unwrap();
+        assert!(follow_ups.take_held(other, None).is_none());
+        assert!(follow_ups.take_held(peer(), None).is_some());
+    }
+
+    #[test]
+    fn held_since_and_drop_held_since_see_only_this_turn() {
+        let follow_ups = FollowUps::default();
+        let before = Instant::now() - Duration::from_secs(1);
+        follow_ups.hold(peer(), None, held_call("set_timer", serde_json::json!({})));
+        let after = Instant::now() + Duration::from_secs(1);
+        assert!(follow_ups.held_since(peer(), before));
+        assert!(!follow_ups.held_since(peer(), after));
+        follow_ups.drop_held_since(peer(), after);
+        assert!(follow_ups.held_since(peer(), before));
+        follow_ups.drop_held_since(peer(), before);
+        assert!(!follow_ups.held_since(peer(), before));
     }
 }

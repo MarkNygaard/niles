@@ -128,6 +128,14 @@ usually do the same for yours if the description says "Confirm with the user
 before calling." Do not make a tool that spends money or deletes data without
 that line.
 
+By voice, Niles adds a `how_sure` argument to each of your tools and takes
+it off again before `call_tool` runs, so your schema and your code never see
+it. The model says whether it is sure the person asked for this call; when
+it isn't, Niles holds the call, asks, and runs it only on a yes. A tool
+whose name or description talks about a lock or an alarm (lock, unlock, arm,
+disarm, alarm) is always asked about first by voice, however sure the model
+is, even one that only reads, so describe a tool by what it does.
+
 ## Who is asking
 
 `call_tool` does not say which person or room a request came from. A voice

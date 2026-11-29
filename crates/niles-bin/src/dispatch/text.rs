@@ -48,6 +48,11 @@ pub(crate) async fn dispatch_text(
 ) -> Option<String> {
     let origin_room = ctx.satellites.room_for(peer);
 
+    // The newest question at this satellite first: anything held is from
+    // the asker's last turn.
+    if let Some(reply) = crate::confidence::answer_to_held(ctx, peer, text, speaker).await {
+        return Some(reply);
+    }
     if let Some(reply) = answer_to_approval(ctx, peer, text, speaker).await {
         return Some(reply);
     }

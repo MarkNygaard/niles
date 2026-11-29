@@ -129,6 +129,12 @@ impl Tool for PluginTool {
             Err(text) => Err(niles_tools::Error::Plugin(text)),
         }
     }
+
+    // The plugin interface has no read-only flag, so a plugin's tool acts
+    // unless its words say it is hard to undo.
+    fn effect(&self) -> niles_tools::Effect {
+        niles_tools::effect::by_its_words(&self.descriptor.name, &self.descriptor.description)
+    }
 }
 
 /// What the model reads: compact JSON as JSON, anything else as text,
@@ -195,5 +201,21 @@ mod tests {
         let text = long.as_str().unwrap();
         assert!(text.ends_with("longer than 16 KiB.]"));
         assert!(text.len() < MAX_RESULT + 100);
+    }
+
+    #[test]
+    fn a_plugin_tool_that_unlocks_is_hard_to_undo() {
+        // A PluginTool needs a running plugin, so the words are checked on
+        // what `describe` hands the registry.
+        let d = describe("yale", &tool("unlock_door", r#"{"type":"object"}"#)).unwrap();
+        assert_eq!(
+            niles_tools::effect::by_its_words(&d.name, &d.description),
+            niles_tools::Effect::HardToUndo
+        );
+        let d = describe("spotprice", &tool("prices", r#"{"type":"object"}"#)).unwrap();
+        assert_eq!(
+            niles_tools::effect::by_its_words(&d.name, &d.description),
+            niles_tools::Effect::Acts
+        );
     }
 }
