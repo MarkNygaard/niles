@@ -27,7 +27,8 @@ opens `libonnxruntime.so` at *runtime* and panics if it cannot — a runtime
 image without it does not quietly run with recognition off, it dies the
 moment `[recognition] enabled` is true. The version is pinned to what `ort`
 asks for; changing the `ort` dependency means checking `ORT_VERSION` and
-`ORT_SHA256` against it.
+`ORT_SHA256` against it. The library comes from the `Microsoft.ML.OnnxRuntime`
+NuGet package, so `ORT_SHA256` is the hash of that version's `.nupkg`.
 
 **The ECAPA model** is not, because it does not exist until somebody makes
 it. Once:

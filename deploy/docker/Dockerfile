@@ -48,25 +48,30 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # onnxruntime 1.24.2); on a mismatch `GetApi(ORT_API_VERSION)` returns
 # null and the assert behind it fires.
 #
+# The library comes from the Microsoft.ML.OnnxRuntime NuGet package, a zip
+# with the same build under runtimes/linux-x64/native. The GitHub release
+# tarball it used to come from went away with the microsoft/onnxruntime
+# repository in November 2026.
+#
 # The ECAPA model is optional at build time. Until somebody has exported
 # one (scripts/export-ecapa-onnx.py) and attached it to a release there
 # is nothing to fetch, and an image that refused to build for want of it
 # would block every deploy that has nothing to do with voices.
 FROM debian:bookworm-slim AS deps
 ARG ORT_VERSION=1.24.2
-ARG ORT_SHA256=43725474ba5663642e17684717946693850e2005efbd724ac72da278fead25e6
+ARG ORT_SHA256=782564d3d68e87269ea1812cc94710ad06fe014faf093f01a6f89d0bd58719d3
 ARG ECAPA_URL=""
 ARG ECAPA_SHA256=""
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl \
+ && apt-get install -y --no-install-recommends ca-certificates curl unzip \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /deps
-RUN curl -fsSL -o ort.tgz \
-      "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-x64-${ORT_VERSION}.tgz" \
- && echo "${ORT_SHA256}  ort.tgz" | sha256sum -c - \
- && tar xzf ort.tgz \
- && install -D "onnxruntime-linux-x64-${ORT_VERSION}/lib/libonnxruntime.so.${ORT_VERSION}" \
-      /out/lib/libonnxruntime.so
+RUN curl -fsSL -o ort.nupkg \
+      "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg" \
+ && echo "${ORT_SHA256}  ort.nupkg" | sha256sum -c - \
+ && unzip -q ort.nupkg runtimes/linux-x64/native/libonnxruntime.so \
+ && install -D runtimes/linux-x64/native/libonnxruntime.so /out/lib/libonnxruntime.so \
+ && rm -rf ort.nupkg runtimes
 # The directory is created either way, so the COPY below works whether
 # or not a model was asked for.
 RUN mkdir -p /out/share \
