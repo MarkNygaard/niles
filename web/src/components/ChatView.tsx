@@ -20,7 +20,12 @@ import { PushNudge } from "@/components/PushNudge";
 import { NilesAvatar } from "@/components/NilesPanel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupTextarea,
+} from "@/components/ui/input-group";
 import { dictationSupported, useDictation } from "@/hooks/useDictation";
 import { ACCEPT, accept, filesFrom, isImage, readable } from "@/lib/attachments";
 import type { AssistantId, Attachment, Decision, LiveView, Turn } from "@/lib/api";
@@ -509,7 +514,7 @@ export function ChatView({
             }}
           />
         )}
-        <div className="mx-auto flex w-full max-w-5xl items-end gap-2 px-4 py-2 sm:px-6">
+        <div className="mx-auto w-full max-w-5xl px-4 py-2 sm:px-6">
           <input
             ref={picker}
             type="file"
@@ -522,101 +527,105 @@ export function ChatView({
               e.target.value = "";
             }}
           />
-          {/* On iOS this offers Photo Library, Take Photo and Choose
-              File; the camera and the library come free with the
-              image types in its accept list. */}
-          <Button
-            type="button"
-            size="icon-lg"
-            variant="ghost"
-            aria-label="Attach a file"
-            onClick={() => picker.current?.click()}
-            onMouseDown={(e) => e.preventDefault()}
-            className="rounded-full"
-          >
-            <Paperclip />
-          </Button>
-          <Textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onFocus={() => {
-              document.documentElement.dataset.typing = "";
-              // Start from the newest message, so the end of the
-              // conversation is what the keyboard's lift keeps in view.
-              const root = document.getElementById("root");
-              root?.scrollTo?.({ top: root.scrollHeight });
-            }}
-            onBlur={() => delete document.documentElement.dataset.typing}
-            onPaste={(e) => {
-              // Only when there are files: a plain text paste must keep
-              // working.
-              const pasted = filesFrom(e.clipboardData);
-              if (pasted.length) {
-                e.preventDefault();
-                add(pasted);
+          {/* One box: the text on top, starting two lines tall so the
+              placeholder has a line of its own, and the buttons on a
+              row along its bottom. */}
+          <InputGroup className="bg-background rounded-2xl">
+            <InputGroupTextarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onFocus={() => {
+                document.documentElement.dataset.typing = "";
+                // Start from the newest message, so the end of the
+                // conversation is what the keyboard's lift keeps in view.
+                const root = document.getElementById("root");
+                root?.scrollTo?.({ top: root.scrollHeight });
+              }}
+              onBlur={() => delete document.documentElement.dataset.typing}
+              onPaste={(e) => {
+                // Only when there are files: a plain text paste must keep
+                // working.
+                const pasted = filesFrom(e.clipboardData);
+                if (pasted.length) {
+                  e.preventDefault();
+                  add(pasted);
+                }
+              }}
+              onKeyDown={(e) => {
+                // Enter sends, as in every chat; Shift+Enter is a new line.
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  send(draft);
+                }
+              }}
+              rows={2}
+              placeholder={
+                dictation.recording
+                  ? "Listening…"
+                  : transcribing
+                    ? "Writing it down…"
+                    : "Message Niles"
               }
-            }}
-            onKeyDown={(e) => {
-              // Enter sends, as in every chat; Shift+Enter is a new line.
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                send(draft);
-              }
-            }}
-            rows={1}
-            placeholder={
-              dictation.recording
-                ? "Listening…"
-                : transcribing
-                  ? "Writing it down…"
-                  : "Message Niles"
-            }
-            aria-label="Message Niles"
-            className="max-h-40 min-h-10 resize-none"
-          />
-          {/* The microphone where Send would be while there is nothing
-              to send, the way a phone's messages app does it. A file
-              counts as something to send. */}
-          {canDictate && dictation.recording ? (
-            <Button
-              type="button"
-              size="icon-lg"
-              variant="destructive"
-              aria-label="Stop dictating"
-              onClick={dictation.stop}
-              onMouseDown={(e) => e.preventDefault()}
-              className="rounded-full"
-            >
-              <Square className="fill-current" />
-            </Button>
-          ) : canDictate && (transcribing || (!draft.trim() && files.length === 0)) ? (
-            <Button
-              type="button"
-              size="icon-lg"
-              variant="secondary"
-              aria-label="Dictate"
-              onClick={dictation.start}
-              onMouseDown={(e) => e.preventDefault()}
-              disabled={transcribing}
-              className="rounded-full"
-            >
-              {transcribing ? <LoaderCircle className="animate-spin" /> : <Mic />}
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              size="icon-lg"
-              aria-label="Send"
-              disabled={(!draft.trim() && files.length === 0) || busy}
-              // Sending keeps the keyboard up for the next message, and a
-              // tap that blurred the field first would drop the composer
-              // out from under the finger.
-              onMouseDown={(e) => e.preventDefault()}
-              className="rounded-full"
-            >
-              <ArrowUp />
-            </Button>
-          )}
+              aria-label="Message Niles"
+              className="max-h-40 px-3 pt-3"
+            />
+            <InputGroupAddon align="block-end" className="justify-between">
+              {/* On iOS this offers Photo Library, Take Photo and Choose
+                  File; the camera and the library come free with the
+                  image types in its accept list. */}
+              <InputGroupButton
+                size="icon-sm"
+                aria-label="Attach a file"
+                onClick={() => picker.current?.click()}
+                onMouseDown={(e) => e.preventDefault()}
+                className="rounded-full"
+              >
+                <Paperclip />
+              </InputGroupButton>
+              {/* The microphone where Send would be while there is nothing
+                  to send, the way a phone's messages app does it. A file
+                  counts as something to send. */}
+              {canDictate && dictation.recording ? (
+                <InputGroupButton
+                  size="icon-sm"
+                  variant="destructive"
+                  aria-label="Stop dictating"
+                  onClick={dictation.stop}
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="rounded-full"
+                >
+                  <Square className="fill-current" />
+                </InputGroupButton>
+              ) : canDictate && (transcribing || (!draft.trim() && files.length === 0)) ? (
+                <InputGroupButton
+                  size="icon-sm"
+                  variant="secondary"
+                  aria-label="Dictate"
+                  onClick={dictation.start}
+                  onMouseDown={(e) => e.preventDefault()}
+                  disabled={transcribing}
+                  className="rounded-full"
+                >
+                  {transcribing ? <LoaderCircle className="animate-spin" /> : <Mic />}
+                </InputGroupButton>
+              ) : (
+                <InputGroupButton
+                  type="submit"
+                  size="icon-sm"
+                  variant="default"
+                  aria-label="Send"
+                  disabled={(!draft.trim() && files.length === 0) || busy}
+                  // Sending keeps the keyboard up for the next message, and a
+                  // tap that blurred the field first would drop the composer
+                  // out from under the finger.
+                  onMouseDown={(e) => e.preventDefault()}
+                  className="rounded-full"
+                >
+                  <ArrowUp />
+                </InputGroupButton>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
         </div>
         {fileError && <p className="text-destructive px-1 pb-1 text-sm">{fileError}</p>}
       </form>
