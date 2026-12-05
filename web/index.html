@@ -90,7 +90,12 @@
 
     <!-- iOS reads only this one, and ignores the manifest's icons. -->
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <!-- The tab's own icon, rounded with transparent corners: a full dark
+         square, as the home screen wants it, gets a light outline drawn
+         round it by some browsers. favicon.ico for those that ask for it
+         by name whatever the page says. -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" sizes="16x16 32x32" href="/favicon.ico" />
 
     <!--
       Launch images, portrait, for the iPhones still in use. iOS matches
