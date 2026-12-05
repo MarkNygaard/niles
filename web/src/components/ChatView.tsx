@@ -211,6 +211,7 @@ export function ChatView({
   const list = useRef<HTMLOListElement>(null);
   const centred = useRef<string | null>(null);
   const following = useRef(true);
+  const spacer = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!highlight) {
       centred.current = null;
@@ -247,11 +248,23 @@ export function ChatView({
     const root = document.getElementById("root");
     const el = list.current;
     if (!root || !el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
+    const follow = () => {
       if (following.current) root.scrollTo?.({ top: root.scrollHeight });
-    });
+    };
+    const observer = new ResizeObserver(follow);
     observer.observe(el);
-    return () => observer.disconnect();
+    // The room left for the tab bar, which comes back as the keyboard
+    // goes: in padding, so only its border box shows the change. Without
+    // it the last message ended up under the field on tapping out.
+    if (spacer.current) observer.observe(spacer.current, { box: "border-box" });
+    // The keyboard going changes the visible screen without changing
+    // anything in the page.
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", follow);
+    return () => {
+      observer.disconnect();
+      viewport?.removeEventListener("resize", follow);
+    };
   }, []);
 
   // The tab bar steps aside while the keyboard is up; see TabBar.
@@ -681,6 +694,7 @@ export function ChatView({
           both. The page leaves its own bottom padding off this screen
           (see App), so this is the whole of it. */}
       <div
+        ref={spacer}
         aria-hidden
         style={{ height: composerHeight }}
         className="box-content pb-[calc(env(safe-area-inset-bottom)+3rem)] in-data-typing:pb-0 sm:pb-0"

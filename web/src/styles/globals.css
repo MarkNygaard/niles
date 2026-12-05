@@ -63,6 +63,10 @@ body {
 #root {
   height: 100%;
   overflow-y: auto;
+  /* Never sideways. With overflow-y set, overflow-x would compute to
+     auto too, and one element a pixel wider than a phone lets the whole
+     app pan left and right under the thumb. */
+  overflow-x: hidden;
 }
 
 /* Niles's panel on a desk takes the right half of the screen (see
