@@ -568,6 +568,18 @@ impl niles_api::chat::Chat for AppChat {
             })
     }
 
+    async fn rename(&self, who: &str, speaker: Option<&str>, id: i64, title: &str) -> bool {
+        let Some(log) = self.ctx.get().and_then(|ctx| ctx.chat_log.as_ref()) else {
+            return false;
+        };
+        log.rename(&chat_log::person(speaker, who), id, title)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!("[chat-log] {e}");
+                false
+            })
+    }
+
     async fn transcribe(&self, audio: Vec<u8>, filename: &str) -> Result<String, String> {
         self.stt
             .current()

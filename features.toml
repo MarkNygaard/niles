@@ -1260,10 +1260,22 @@ summary = "Pin a conversation in the Niles panel and it stays on top under Pinne
 since_pr = 553
 
 [[feature]]
+id = "ui-chat-rename-conversation"
+category = "ui.chat"
+summary = "Rename a conversation in the Niles panel; the name outlasts new turns, and clearing it brings the automatic one back"
+since_pr = 570
+
+[[feature]]
 id = "api-chat-pin"
 category = "api.write"
 summary = "PUT and DELETE /chat/conversations/{id}/pin pin a person's own conversation to the top of GET /chat/conversations"
 since_pr = 553
+
+[[feature]]
+id = "api-chat-rename"
+category = "api.write"
+summary = "PUT /chat/conversations/{id}/title names a person's own conversation; an empty title brings the automatic one back"
+since_pr = 570
 
 [[feature]]
 id = "ui-room-card-heating-now"

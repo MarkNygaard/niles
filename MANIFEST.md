@@ -37,6 +37,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `api-artifact-shares` | GET/PUT/DELETE /me/artifacts/{id}/shares, its owner's only; every artifact route answers by owner, edit or view | [#452](https://github.com/MarkNygaard/niles/pull/452) |
 | `api-chat-attachments` | POST /chat takes a multipart body with up to 5 files of 10 MB; GET …/attachments/{a} serves one to its owner | [#449](https://github.com/MarkNygaard/niles/pull/449) |
 | `api-chat-pin` | PUT and DELETE /chat/conversations/{id}/pin pin a person's own conversation to the top of GET /chat/conversations | [#553](https://github.com/MarkNygaard/niles/pull/553) |
+| `api-chat-rename` | PUT /chat/conversations/{id}/title names a person's own conversation; an empty title brings the automatic one back | [#570](https://github.com/MarkNygaard/niles/pull/570) |
 | `api-me-approvals` | GET /me/approvals, POST /me/approvals/{id}, GET /me/approvals/history?before=; the caller's own only | [#455](https://github.com/MarkNygaard/niles/pull/455) |
 | `api-me-notifications` | GET /me/notifications?before= (50 a page, with unread) and POST /me/notifications/read; the signed-in person's own only | [#483](https://github.com/MarkNygaard/niles/pull/483) |
 | `api-plugins-manage` | POST /plugins/install/preview and /plugins/install; update, rollback, enable, disable and DELETE per plugin | [#390](https://github.com/MarkNygaard/niles/pull/390) |
@@ -248,6 +249,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `ui-artifact-share-menu` | A share menu on an open artifact: Share, Copy, Word for documents, plans and trips, Markdown, a podcast's MP3 | [#472](https://github.com/MarkNygaard/niles/pull/472) |
 | `ui-artifact-sharing` | Share from an open artifact: None, View or Edit for each person; Saved marks what is shared and who changed it last | [#452](https://github.com/MarkNygaard/niles/pull/452) |
 | `ui-chat-pin-conversation` | Pin a conversation in the Niles panel and it stays on top under Pinned, kept however many new ones start | [#553](https://github.com/MarkNygaard/niles/pull/553) |
+| `ui-chat-rename-conversation` | Rename a conversation in the Niles panel; the name outlasts new turns, and clearing it brings the automatic one back | [#570](https://github.com/MarkNygaard/niles/pull/570) |
 | `ui-push-nudge` | While a document is being written, one tap on "Notify me when it's done" turns notifications on for this device | [#432](https://github.com/MarkNygaard/niles/pull/432) |
 | `ui-saved-artifacts` | Saved tab: pin, archive, rename, tick checklists, restore versions; a card with a preview under the reply | [#429](https://github.com/MarkNygaard/niles/pull/429) |
 | `ui-training-plan-sessions` | Tap a training plan's session to mark it done or skipped, and read the coach's notes on the plan | [#436](https://github.com/MarkNygaard/niles/pull/436) |

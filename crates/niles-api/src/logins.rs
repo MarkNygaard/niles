@@ -408,6 +408,11 @@ mod tests {
             false
         }
 
+        async fn rename(&self, _who: &str, _speaker: Option<&str>, _id: i64, _title: &str) -> bool {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            false
+        }
+
         async fn login_added(
             &self,
             _who: &str,

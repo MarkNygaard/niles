@@ -277,6 +277,42 @@ async fn a_pinned_conversation_stays_at_the_top_for_its_person_only() {
 
 #[tokio::test]
 #[ignore = "needs NILES_TEST_DATABASE_URL"]
+async fn a_renamed_conversation_keeps_its_name_for_its_person_only() {
+    let Some(backend) = backend() else {
+        return;
+    };
+    let log = niles_db::PostgresConversationLog::new(backend.pool(), "test".into());
+    let person = format!("person:rename-{}", std::process::id());
+    let id = log
+        .append(&person, None, "what is the weather like", "{}", false)
+        .await
+        .expect("start")
+        .expect("an id");
+    assert!(log.rename(&person, id, "Weather").await.expect("rename"));
+    let titles = |rows: Vec<niles_db::ConversationRow>| {
+        rows.iter().map(|r| r.title.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(log.list(&person).await.unwrap()), ["Weather"]);
+
+    // A new turn keeps the new name.
+    log.append(&person, Some(id), "and tomorrow?", "{}", false)
+        .await
+        .expect("append");
+    assert_eq!(titles(log.list(&person).await.unwrap()), ["Weather"]);
+
+    // Nobody else can rename it.
+    assert!(
+        !log.rename("person:someone-else", id, "Mine")
+            .await
+            .expect("rename")
+    );
+    assert_eq!(titles(log.list(&person).await.unwrap()), ["Weather"]);
+
+    log.delete(&person, id).await.expect("delete");
+}
+
+#[tokio::test]
+#[ignore = "needs NILES_TEST_DATABASE_URL"]
 async fn a_plugin_is_installed_its_storage_holds_its_quota_and_removal_takes_its_data() {
     let Some(backend) = backend() else {
         return;
