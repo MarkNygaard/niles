@@ -713,7 +713,7 @@ function Attachments({ conversation, items }: { conversation: number; items: Att
             width={a.width}
             height={a.height}
             loading="lazy"
-            className="max-h-48 rounded-xl"
+            className="h-auto max-h-48 w-auto max-w-full rounded-xl"
           />
         ) : (
           <a
