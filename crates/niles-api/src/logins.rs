@@ -348,6 +348,7 @@ mod tests {
                 last_at: chrono::Utc::now(),
                 turns: 2,
                 spoken: false,
+                pinned_at: None,
             }]
         }
 
@@ -398,6 +399,11 @@ mod tests {
         }
 
         async fn delete(&self, _who: &str, _speaker: Option<&str>, _id: i64) -> bool {
+            self.calls.fetch_add(1, Ordering::Relaxed);
+            false
+        }
+
+        async fn pin(&self, _who: &str, _speaker: Option<&str>, _id: i64, _pin: chat::Pin) -> bool {
             self.calls.fetch_add(1, Ordering::Relaxed);
             false
         }

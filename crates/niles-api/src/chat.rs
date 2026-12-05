@@ -97,6 +97,10 @@ pub trait Chat: Send + Sync {
     /// Forget one of theirs. False when there was none by that id.
     async fn delete(&self, who: &str, speaker: Option<&str>, id: i64) -> bool;
 
+    /// Pin one of theirs to the top of their list, or put it back in date
+    /// order. False when there was none by that id.
+    async fn pin(&self, who: &str, speaker: Option<&str>, id: i64, pin: Pin) -> bool;
+
     /// The person added the login a card in conversation `id` asked for,
     /// through `POST /me/logins`. Only its id comes here. The card says
     /// so, and the conversation carries on with the model told the
@@ -433,6 +437,15 @@ pub struct Summary {
     pub turns: usize,
     /// Whether any of it was said to a satellite.
     pub spoken: bool,
+    /// When it was pinned to the top of the list; null when it isn't.
+    pub pinned_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Pin a conversation to the top of the list, or put it back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pin {
+    Pinned,
+    Unpinned,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -713,6 +726,39 @@ pub async fn delete(
     }
 }
 
+/// `PUT /chat/conversations/{id}/pin` — keep it at the top of the list.
+pub async fn pin(
+    state: State<AppState>,
+    headers: HeaderMap,
+    id: Path<i64>,
+) -> Result<StatusCode, Failure> {
+    set_pin(state, headers, id, Pin::Pinned).await
+}
+
+/// `DELETE /chat/conversations/{id}/pin` — back in date order.
+pub async fn unpin(
+    state: State<AppState>,
+    headers: HeaderMap,
+    id: Path<i64>,
+) -> Result<StatusCode, Failure> {
+    set_pin(state, headers, id, Pin::Unpinned).await
+}
+
+async fn set_pin(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    pin: Pin,
+) -> Result<StatusCode, Failure> {
+    let chat = chat(&state)?;
+    let (who, speaker) = caller(&state, &headers);
+    if chat.pin(&who, speaker.as_deref(), id, pin).await {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(failed(StatusCode::NOT_FOUND, "no such conversation".into()))
+    }
+}
+
 /// `POST /chat` — say something, and get Niles's answer.
 ///
 /// Two body shapes: the usual JSON, and `multipart/form-data` carrying
@@ -890,6 +936,8 @@ mod tests {
         /// matches person, conversation and id.
         served: Mutex<Option<Served>>,
         served_for: Mutex<Option<(i64, i64)>>,
+        /// The conversations pinned, when.
+        pinned: Mutex<Vec<(i64, chrono::DateTime<chrono::Utc>)>>,
     }
 
     fn turn(said: &str) -> Turn {
@@ -976,6 +1024,7 @@ mod tests {
         }
 
         async fn conversations(&self, who: &str, _speaker: Option<&str>) -> Vec<Summary> {
+            let pinned = self.pinned.lock().unwrap().clone();
             self.conversations
                 .lock()
                 .unwrap()
@@ -989,8 +1038,26 @@ mod tests {
                     last_at: c.last_at,
                     turns: c.turns.len(),
                     spoken: false,
+                    pinned_at: pinned.iter().find(|(id, _)| *id == c.id).map(|(_, at)| *at),
                 })
                 .collect()
+        }
+
+        async fn pin(&self, who: &str, _speaker: Option<&str>, id: i64, pin: Pin) -> bool {
+            let theirs = self
+                .conversations
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(w, c)| w == who && c.id == id);
+            if theirs {
+                let mut pinned = self.pinned.lock().unwrap();
+                pinned.retain(|(p, _)| *p != id);
+                if pin == Pin::Pinned {
+                    pinned.push((id, chrono::Utc::now()));
+                }
+            }
+            theirs
         }
 
         async fn conversation(
@@ -1202,6 +1269,33 @@ mod tests {
         let (status, _) = call(&app, "DELETE", &format!("/chat/conversations/{id}"), None).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let (status, _) = call(&app, "GET", &format!("/chat/conversations/{id}"), None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn a_conversation_is_pinned_and_unpinned() {
+        let app = app(Some(Arc::new(Echo::default())));
+        let (_, reply) = send(&app, "POST", Some(json!({ "text": "hello" }))).await;
+        let id = reply["conversation_id"].as_i64().unwrap();
+        let pin = format!("/chat/conversations/{id}/pin");
+
+        let (status, _) = call(&app, "PUT", &pin, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, list) = call(&app, "GET", "/chat/conversations", None).await;
+        assert!(list[0]["pinned_at"].is_string(), "{list}");
+
+        let (status, _) = call(&app, "DELETE", &pin, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, list) = call(&app, "GET", "/chat/conversations", None).await;
+        assert!(list[0]["pinned_at"].is_null(), "{list}");
+    }
+
+    #[tokio::test]
+    async fn pinning_a_conversation_that_is_not_theirs_is_not_found() {
+        let app = app(Some(Arc::new(Echo::default())));
+        let (status, _) = call(&app, "PUT", "/chat/conversations/99/pin", None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = call(&app, "DELETE", "/chat/conversations/99/pin", None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 

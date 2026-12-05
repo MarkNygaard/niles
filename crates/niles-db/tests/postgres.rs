@@ -214,6 +214,69 @@ async fn a_conversation_is_appended_to_and_kept_for_its_person_only() {
 
 #[tokio::test]
 #[ignore = "needs NILES_TEST_DATABASE_URL"]
+async fn a_pinned_conversation_stays_at_the_top_for_its_person_only() {
+    let Some(backend) = backend() else {
+        return;
+    };
+    let log = niles_db::PostgresConversationLog::new(backend.pool(), "test".into());
+    let person = format!("person:pin-{}", std::process::id());
+    let start = |title: &'static str| {
+        let log = &log;
+        let person = &person;
+        async move {
+            log.append(person, None, title, "{}", false)
+                .await
+                .expect("start")
+                .expect("an id")
+        }
+    };
+    let trip = start("trip").await;
+    let lights = start("lights").await;
+    let mail = start("mail").await;
+    let order =
+        |rows: Vec<niles_db::ConversationRow>| rows.iter().map(|r| r.id).collect::<Vec<_>>();
+    assert_eq!(
+        order(log.list(&person).await.unwrap()),
+        [mail, lights, trip]
+    );
+
+    assert!(log.pin(&person, trip).await.expect("pin"));
+    assert!(log.pin(&person, lights).await.expect("pin"));
+    // The latest pin first, then the rest newest first.
+    assert_eq!(
+        order(log.list(&person).await.unwrap()),
+        [lights, trip, mail]
+    );
+
+    // A new turn in a pinned one doesn't reshuffle the pinned group, and
+    // pinning it again keeps its place.
+    log.append(&person, Some(trip), "", "{}", false)
+        .await
+        .expect("append");
+    assert!(log.pin(&person, trip).await.expect("pin again"));
+    assert_eq!(
+        order(log.list(&person).await.unwrap()),
+        [lights, trip, mail]
+    );
+    assert!(log.list(&person).await.unwrap()[0].pinned_at.is_some());
+
+    // Nobody else can pin or unpin it.
+    assert!(!log.pin("person:someone-else", mail).await.expect("pin"));
+    assert!(!log.unpin("person:someone-else", trip).await.expect("unpin"));
+
+    assert!(log.unpin(&person, lights).await.expect("unpin"));
+    assert_eq!(
+        order(log.list(&person).await.unwrap()),
+        [trip, mail, lights]
+    );
+
+    for id in [trip, lights, mail] {
+        log.delete(&person, id).await.expect("delete");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs NILES_TEST_DATABASE_URL"]
 async fn a_plugin_is_installed_its_storage_holds_its_quota_and_removal_takes_its_data() {
     let Some(backend) = backend() else {
         return;

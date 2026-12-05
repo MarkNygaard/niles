@@ -11,7 +11,7 @@
 //! child table in order.
 
 use chrono::{DateTime, Utc};
-use sqlx::{Row, postgres::PgPool};
+use sqlx::{AssertSqlSafe, Row, postgres::PgPool};
 
 const SCHEMA: &str = "
 create table if not exists conversation_log (
@@ -24,6 +24,7 @@ create table if not exists conversation_log (
     turns      jsonb not null default '[]'
 );
 create index if not exists conversation_log_person on conversation_log (person, last_at desc);
+alter table conversation_log add column if not exists pinned_at timestamptz;
 create table if not exists chat_attachments (
     id              bigserial primary key,
     person          text not null,
@@ -43,9 +44,25 @@ create index if not exists chat_attachments_unbound
     on chat_attachments (created_at) where conversation_id is null;
 ";
 
-/// How many conversations one person keeps. Older ones go as new ones
-/// start.
+/// How many unpinned conversations one person keeps. Older ones go as
+/// new ones start; a pinned one stays however old it is.
 pub const KEPT_PER_PERSON: i64 = 100;
+
+/// The columns a list row is read from, in every query that makes one.
+const ROW_COLUMNS: &str =
+    "id, title, started_at, last_at, jsonb_array_length(turns) as n, spoken, pinned_at";
+
+fn conversation_row(r: &sqlx::postgres::PgRow) -> ConversationRow {
+    ConversationRow {
+        id: r.get("id"),
+        title: r.get("title"),
+        started_at: r.get("started_at"),
+        last_at: r.get("last_at"),
+        turns: r.get::<i32, _>("n").max(0) as usize,
+        spoken: r.get("spoken"),
+        pinned_at: r.get("pinned_at"),
+    }
+}
 
 /// A conversation as the list shows it.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +73,8 @@ pub struct ConversationRow {
     pub last_at: DateTime<Utc>,
     pub turns: usize,
     pub spoken: bool,
+    /// When it was pinned to the top of the list; `None` when it isn't.
+    pub pinned_at: Option<DateTime<Utc>>,
 }
 
 /// One attachment as it is served: what it is, and the bytes.
@@ -157,8 +176,9 @@ impl PostgresConversationLog {
         .map_err(|e| self.storage(e))?
         .get("id");
         sqlx::query(
-            "delete from conversation_log where person = $1 and id not in (
-                 select id from conversation_log where person = $1
+            "delete from conversation_log
+             where person = $1 and pinned_at is null and id not in (
+                 select id from conversation_log where person = $1 and pinned_at is null
                  order by last_at desc limit $2)",
         )
         .bind(person)
@@ -169,28 +189,55 @@ impl PostgresConversationLog {
         Ok(Some(id))
     }
 
-    /// The person's conversations, newest first.
+    /// The person's conversations: the pinned ones first, the latest pin
+    /// first, so a new turn in one doesn't reshuffle them; then the rest,
+    /// newest first.
     pub async fn list(&self, person: &str) -> Result<Vec<ConversationRow>, String> {
         self.ensure_schema().await?;
-        let rows = sqlx::query(
-            "select id, title, started_at, last_at, jsonb_array_length(turns) as n, spoken
-             from conversation_log where person = $1 order by last_at desc",
-        )
+        let rows = sqlx::query(AssertSqlSafe(format!(
+            "select {ROW_COLUMNS} from conversation_log where person = $1
+             order by pinned_at desc nulls last, last_at desc"
+        )))
         .bind(person)
         .fetch_all(&self.pool)
         .await
         .map_err(|e| self.storage(e))?;
-        Ok(rows
-            .into_iter()
-            .map(|r| ConversationRow {
-                id: r.get("id"),
-                title: r.get("title"),
-                started_at: r.get("started_at"),
-                last_at: r.get("last_at"),
-                turns: r.get::<i32, _>("n").max(0) as usize,
-                spoken: r.get("spoken"),
-            })
-            .collect())
+        Ok(rows.iter().map(conversation_row).collect())
+    }
+
+    /// Pin one of the person's conversations to the top of their list.
+    /// Pinning one already pinned keeps its place. False when there was
+    /// none of theirs by that id.
+    pub async fn pin(&self, person: &str, id: i64) -> Result<bool, String> {
+        self.update_one(
+            person,
+            id,
+            "update conversation_log set pinned_at = coalesce(pinned_at, now())
+             where id = $1 and person = $2",
+        )
+        .await
+    }
+
+    /// Put one back in date order. False when there was none of theirs
+    /// by that id.
+    pub async fn unpin(&self, person: &str, id: i64) -> Result<bool, String> {
+        self.update_one(
+            person,
+            id,
+            "update conversation_log set pinned_at = null where id = $1 and person = $2",
+        )
+        .await
+    }
+
+    async fn update_one(&self, person: &str, id: i64, sql: &'static str) -> Result<bool, String> {
+        self.ensure_schema().await?;
+        let updated = sqlx::query(sql)
+            .bind(id)
+            .bind(person)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| self.storage(e))?;
+        Ok(updated.rows_affected() == 1)
     }
 
     /// One of the person's conversations, with its turns as JSON text.
@@ -200,29 +247,16 @@ impl PostgresConversationLog {
         id: i64,
     ) -> Result<Option<(ConversationRow, String)>, String> {
         self.ensure_schema().await?;
-        let row = sqlx::query(
-            "select id, title, started_at, last_at, jsonb_array_length(turns) as n, spoken,
-                    turns::text as turns
-             from conversation_log where id = $1 and person = $2",
-        )
+        let row = sqlx::query(AssertSqlSafe(format!(
+            "select {ROW_COLUMNS}, turns::text as turns
+             from conversation_log where id = $1 and person = $2"
+        )))
         .bind(id)
         .bind(person)
         .fetch_optional(&self.pool)
         .await
         .map_err(|e| self.storage(e))?;
-        Ok(row.map(|r| {
-            (
-                ConversationRow {
-                    id: r.get("id"),
-                    title: r.get("title"),
-                    started_at: r.get("started_at"),
-                    last_at: r.get("last_at"),
-                    turns: r.get::<i32, _>("n").max(0) as usize,
-                    spoken: r.get("spoken"),
-                },
-                r.get::<String, _>("turns"),
-            )
-        }))
+        Ok(row.map(|r| (conversation_row(&r), r.get::<String, _>("turns"))))
     }
 
     /// Replace one field of one turn: an approval card that has been

@@ -369,6 +369,12 @@ export function ChatPage() {
     },
   });
 
+  const pin = useMutation({
+    mutationFn: ({ id, pinned }: { id: number; pinned: boolean }) =>
+      pinned ? api.pinConversation(id) : api.unpinConversation(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: LIST }),
+  });
+
   const startNew = () => {
     stopFollowing();
     setChosen(null);
@@ -399,6 +405,7 @@ export function ChatPage() {
           onPick={pick}
           onNew={startNew}
           onDelete={(id) => remove.mutateAsync(id)}
+          onPin={(id, pinned) => pin.mutateAsync({ id, pinned })}
         />
       ),
     },
