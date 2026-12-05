@@ -365,6 +365,24 @@ describe("ChatView", () => {
     });
   });
 
+  it("folds the field to one row while it is idle and empty, and opens it on a tap", () => {
+    renderChat();
+    const group = () => field().closest("[data-slot=input-group]");
+    expect(group()).toHaveAttribute("data-collapsed");
+    fireEvent.focus(field());
+    expect(group()).not.toHaveAttribute("data-collapsed");
+    fireEvent.blur(field());
+    expect(group()).toHaveAttribute("data-collapsed");
+  });
+
+  it("keeps the field open while it holds a draft", () => {
+    renderChat();
+    fireEvent.focus(field());
+    fireEvent.change(field(), { target: { value: "turn off the lights" } });
+    fireEvent.blur(field());
+    expect(field().closest("[data-slot=input-group]")).not.toHaveAttribute("data-collapsed");
+  });
+
   it("gives the tab bar back when it unmounts mid-typing", () => {
     const { unmount } = render(
       <ChatView turns={[]} onSend={vi.fn()} onNew={vi.fn()} onOpenPanel={vi.fn()} onAnswer={vi.fn()} />,

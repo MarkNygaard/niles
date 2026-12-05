@@ -181,6 +181,9 @@ export function ChatView({
     }
   });
   const canDictate = Boolean(onDictate) && dictationSupported();
+  const [focused, setFocused] = useState(false);
+  const collapsed =
+    !focused && !draft && files.length === 0 && !dictation.recording && !transcribing;
   const composer = useRef<HTMLFormElement>(null);
   const busy = pending !== undefined;
   // What the pinned composer covers, so the last message can scroll
@@ -566,27 +569,36 @@ export function ChatView({
               e.target.value = "";
             }}
           />
-          {/* One box: the text on top, starting two lines tall so the
-              placeholder has a line of its own, and the buttons on a
-              row along its bottom. */}
+          {/* One box: the text on top and the buttons on a row along its
+              bottom. On a phone, while the field is idle and empty, it is
+              a single row instead: paperclip, text, microphone. Only
+              classes change between the two, so the field keeps its focus
+              and caret. */}
           <InputGroup
+            data-collapsed={collapsed || undefined}
             className={cn(
               "bg-background rounded-3xl",
               // No focus ring: the caret is enough to show where typing goes.
               "has-[[data-slot=input-group-control]:focus-visible]:border-input has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+              // Important, to beat the group's own flex-col for a bottom row.
+              collapsed && "max-sm:flex-row!",
             )}
           >
             <InputGroupTextarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onFocus={() => {
+                setFocused(true);
                 document.documentElement.dataset.typing = "";
                 // Start from the newest message, so the end of the
                 // conversation is what the keyboard's lift keeps in view.
                 const root = document.getElementById("root");
                 root?.scrollTo?.({ top: root.scrollHeight });
               }}
-              onBlur={() => delete document.documentElement.dataset.typing}
+              onBlur={() => {
+                setFocused(false);
+                delete document.documentElement.dataset.typing;
+              }}
               onPaste={(e) => {
                 // Only when there are files: a plain text paste must keep
                 // working.
@@ -616,9 +628,17 @@ export function ChatView({
               // smaller, iOS zooms in when the field is tapped. One line
               // tall on a phone, where the screen is short, and growing
               // with what is typed; two on a computer.
-              className="max-h-40 min-h-0 px-3 pt-3 text-[17px] sm:min-h-16 sm:text-[15px] md:text-[15px]"
+              className={cn(
+                "max-h-40 min-h-0 px-3 pt-3 text-[17px] sm:min-h-16 sm:text-[15px] md:text-[15px]",
+                collapsed && "max-sm:px-1 max-sm:pt-2",
+              )}
             />
-            <InputGroupAddon align="block-end" className="justify-between">
+            {/* Collapsed, the row dissolves so its buttons sit beside the
+                text in the box's own row. */}
+            <InputGroupAddon
+              align="block-end"
+              className={cn("justify-between", collapsed && "max-sm:contents")}
+            >
               {/* On iOS this offers Photo Library, Take Photo and Choose
                   File; the camera and the library come free with the
                   image types in its accept list. */}
@@ -627,7 +647,7 @@ export function ChatView({
                 aria-label="Attach a file"
                 onClick={() => picker.current?.click()}
                 onMouseDown={(e) => e.preventDefault()}
-                className="rounded-full"
+                className={cn("rounded-full", collapsed && "max-sm:order-first max-sm:ml-2")}
               >
                 <Paperclip />
               </InputGroupButton>
@@ -653,7 +673,7 @@ export function ChatView({
                   onClick={dictation.start}
                   onMouseDown={(e) => e.preventDefault()}
                   disabled={transcribing}
-                  className="rounded-full"
+                  className={cn("rounded-full", collapsed && "max-sm:mr-2")}
                 >
                   {transcribing ? <LoaderCircle className="animate-spin" /> : <Mic />}
                 </InputGroupButton>
@@ -668,7 +688,7 @@ export function ChatView({
                   // tap that blurred the field first would drop the composer
                   // out from under the finger.
                   onMouseDown={(e) => e.preventDefault()}
-                  className="rounded-full"
+                  className={cn("rounded-full", collapsed && "max-sm:mr-2")}
                 >
                   <ArrowUp />
                 </InputGroupButton>
