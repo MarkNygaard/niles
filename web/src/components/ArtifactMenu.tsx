@@ -1,6 +1,17 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, FileDown, FileText, LoaderCircle, Podcast, Share, Users } from "lucide-react";
+import {
+  Check,
+  Copy,
+  FileDown,
+  FileText,
+  ListMinus,
+  ListPlus,
+  LoaderCircle,
+  Podcast,
+  Share,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -8,6 +19,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useOwnMenu } from "@/hooks/useOwnMenu";
 import { api } from "@/lib/api";
 import type { ArtifactDetail } from "@/lib/api";
 import { kindOf, markdownOf } from "@/lib/artifacts";
@@ -26,7 +38,8 @@ export interface ArtifactMenuProps {
 
 /**
  * The share symbol in an open artifact's corner, and what is behind it:
- * sharing it, copying it, and taking it away as a file. A file is made
+ * sharing it, putting it on your own menu, copying it, and taking it
+ * away as a file. A file is made
  * from what is shown, so an old version read gives that version, named
  * so; and from the content, never from the artifact's page.
  */
@@ -50,8 +63,10 @@ export function ArtifactMenu({ artifact: a, content, reading, onShare }: Artifac
   const episodeUrl = episode ? audio.data?.download_url : undefined;
   const word = shown && WORD_KINDS.has(a.kind);
   const markdown = shown && a.kind === "document";
+  const menu = useOwnMenu();
+  const onMenu = menu.has(a.id);
 
-  if (!onShare && !shown && !episodeUrl) return null;
+  if (!onShare && !shown && !episodeUrl && !menu.available) return null;
 
   const downloadWord = async () => {
     setMaking(true);
@@ -96,6 +111,15 @@ export function ArtifactMenu({ artifact: a, content, reading, onShare }: Artifac
           <DropdownMenuItem onClick={onShare}>
             <Users />
             Share…
+          </DropdownMenuItem>
+        )}
+        {menu.available && (
+          <DropdownMenuItem
+            disabled={!menu.ready || menu.busy}
+            onClick={() => (onMenu ? menu.remove(a.id) : menu.add(a.id))}
+          >
+            {onMenu ? <ListMinus /> : <ListPlus />}
+            {onMenu ? "Remove from menu" : "Add to menu"}
           </DropdownMenuItem>
         )}
         {shown && (

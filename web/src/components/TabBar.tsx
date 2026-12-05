@@ -1,5 +1,5 @@
 import { DESTINATIONS, HOME, destinationOf } from "@/lib/destinations";
-import type { Destination } from "@/lib/destinations";
+import type { Destination, MenuArtifact } from "@/lib/destinations";
 import { AVATAR_UNLESS_PLACED, MOVABLE } from "@/lib/menu";
 import type { MenuItem } from "@/lib/menu";
 import type { PluginPageEntry } from "@/lib/plugins";
@@ -12,6 +12,8 @@ export interface TabBarProps {
   menu?: MenuItem[];
   /** The plugins' pages, for the entries that are theirs. */
   pages?: PluginPageEntry[];
+  /** The artifacts on the person's own menu. */
+  artifacts?: MenuArtifact[];
   /** Why the Settings entry carries a dot, for a screen reader: a
       restart is waiting, an update is available. */
   settingsDot?: string;
@@ -36,13 +38,14 @@ export function TabBar({
   route,
   menu = UNARRANGED,
   pages = [],
+  artifacts = [],
   settingsDot,
 }: TabBarProps) {
   const tabs: Destination[] = [
     HOME,
     ...menu
       .filter((item) => !item.hidden)
-      .flatMap((item) => destinationOf(item.id, pages) ?? []),
+      .flatMap((item) => destinationOf(item.id, pages, artifacts) ?? []),
   ];
 
   return (

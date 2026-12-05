@@ -48,7 +48,7 @@ import type { MqttSettings } from "@/components/MqttPanel";
 import { MemoryCard } from "@/components/MemoryCard";
 import { ApiAccessCard } from "@/components/ApiAccessCard";
 import { PublicAddressCard } from "@/components/PublicAddressCard";
-import { MenuCard } from "@/components/MenuCard";
+import { MenuSettings } from "@/components/MenuSettings";
 import { RoomOrderCard } from "@/components/RoomOrderCard";
 import { SatellitesCard } from "@/components/SatellitesCard";
 import { SpeakersCard } from "@/components/SpeakersCard";
@@ -57,7 +57,6 @@ import type { Person } from "@/components/PeopleCard";
 import { SettingRow } from "@/components/SettingRow";
 import type { Setting } from "@/components/SettingRow";
 import { ApiError, api, patchForAll, roomOrder, roomsHidden, valueAt } from "@/lib/api";
-import { mediaShownOf, menuLayout } from "@/lib/menu";
 import { pluginPages } from "@/lib/plugins";
 import { isBlind, roomsOf } from "@/lib/rooms";
 import type { Applied, BlindOverride, ConfigView, Revision, WledStrip } from "@/lib/api";
@@ -990,19 +989,14 @@ export function ConfigPanel() {
         </TabsContent>
 
         <TabsContent value="menu">
-          <MenuCard
-            layout={menuLayout(
-              view.effective,
-              undefined,
-              pluginPages(plugins.data ?? []).map((p) => p.id),
-            )}
+          <MenuSettings
+            effective={view.effective}
             pages={pluginPages(plugins.data ?? [])}
-            mediaShown={mediaShownOf(view.effective)}
             onMediaShown={(shown) =>
               save.mutate({ row: "menu", entries: [{ path: "menu.media", value: shown }] })
             }
-            disabled={save.isPending}
-            onChange={({ avatar, main, hidden }) =>
+            saving={save.isPending}
+            onHousehold={({ avatar, main, hidden }) =>
               save.mutate({
                 row: "menu",
                 entries: [

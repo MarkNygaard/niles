@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { menuLayout } from "./menu";
+import { artifactOf, menuLayout, ownFrom, withArtifact, withoutArtifact } from "./menu";
 
 const ids = (items: { id: string }[]) => items.map((i) => i.id);
 
@@ -104,5 +104,74 @@ describe("a plugin's pages in the menu", () => {
   it("are left out once their plugin is not installed", () => {
     const layout = menuLayout({ menu: { order: ["spotprice.electricity", "chat"] } });
     expect([...ids(layout.main), ...ids(layout.avatar)]).not.toContain("spotprice.electricity");
+  });
+
+  it("follows a person's own menu in place of the household's", () => {
+    const layout = menuLayout(
+      { menu: { avatar: ["settings"], order: ["chat"] } },
+      undefined,
+      [],
+      { menu: { avatar: ["chat", "settings"], main: ["groceries"], hidden: ["groceries"] }, artifacts: [] },
+    );
+    expect(ids(layout.avatar)).toEqual(["chat", "settings", "automations", "skills"]);
+    expect(ids(layout.main)[0]).toBe("groceries");
+    expect(layout.main[0].hidden).toBe(true);
+  });
+
+  it("shows the artifacts on a person's own menu that they can still open", () => {
+    const layout = menuLayout({}, undefined, [], {
+      menu: { avatar: ["settings", "artifact:12", "artifact:13"], main: ["artifact:14"], hidden: [] },
+      artifacts: [12, 14],
+    });
+    expect(ids(layout.avatar)).toContain("artifact:12");
+    expect(ids(layout.avatar)).not.toContain("artifact:13");
+    expect(ids(layout.main)[0]).toBe("artifact:14");
+  });
+
+  it("takes no artifact from the household's menu", () => {
+    const layout = menuLayout({ menu: { order: ["artifact:12"] } });
+    expect(ids(layout.main)).not.toContain("artifact:12");
+  });
+
+  it("lets a person's own menu hide Media, and keeps the household's rule for when it shows", () => {
+    const own = (hidden: string[]) => ({
+      menu: { avatar: ["settings"], main: ["media"], hidden },
+      artifacts: [],
+    });
+    expect(menuLayout({ menu: { media: "always" } }, false, [], own(["media"])).main[0].hidden).toBe(true);
+    expect(menuLayout({ menu: { media: "always" } }, false, [], own([])).main[0].hidden).toBe(false);
+    expect(menuLayout({}, false, [], own([])).main[0].hidden).toBe(true);
+  });
+});
+
+describe("artifactOf", () => {
+  it("reads the artifact an entry names", () => {
+    expect(artifactOf("artifact:12")).toBe(12);
+    expect(artifactOf("artifact:0")).toBeUndefined();
+    expect(artifactOf("chat")).toBeUndefined();
+  });
+});
+
+describe("a person's own menu", () => {
+  it("starts as a copy of the menus as they are, without Media's rule", () => {
+    const layout = menuLayout({ menu: { hidden: ["groceries"] } }, false);
+    expect(ownFrom(layout)).toEqual({
+      avatar: ["settings", "automations", "skills"],
+      main: ["groceries", "chat", "media"],
+      hidden: ["groceries"],
+    });
+  });
+
+  it("takes an artifact at the end of the avatar menu, once", () => {
+    const menu = { avatar: ["settings"], main: ["chat"], hidden: [] };
+    const added = withArtifact(menu, 12);
+    expect(added.avatar).toEqual(["settings", "artifact:12"]);
+    expect(withArtifact(added, 12)).toBe(added);
+    expect(withArtifact({ ...menu, main: ["artifact:12"] }, 12).avatar).toEqual(["settings"]);
+  });
+
+  it("lets an artifact go from wherever it is", () => {
+    const menu = { avatar: ["artifact:12"], main: ["chat"], hidden: ["artifact:12"] };
+    expect(withoutArtifact(menu, 12)).toEqual({ avatar: [], main: ["chat"], hidden: [] });
   });
 });

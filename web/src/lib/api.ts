@@ -1530,6 +1530,22 @@ export function approvalPictureUrl(approval: string): string {
   return `/me/approvals/${encodeURIComponent(approval)}/picture`;
 }
 
+/** One person's own arrangement of both menus, in place of the
+    household's `[menu]` lists. Mirrors `PersonMenu` in
+    crates/niles-db/src/person_menus.rs. */
+export interface OwnMenu {
+  avatar: string[];
+  main: string[];
+  hidden: string[];
+}
+
+/** `GET /me/menu`. `kept` is false without a database, where there is
+    only the household's menu. */
+export interface OwnMenuView {
+  menu: OwnMenu | null;
+  kept: boolean;
+}
+
 export interface ArtifactList {
   artifacts: Artifact[];
   /** Which assistant makes them now; null when neither is on. */
@@ -2079,6 +2095,10 @@ export const api = {
       headers: { "content-type": audio.type || "audio/webm" },
       body: audio,
     }),
+  ownMenu: () => request<OwnMenuView>("/me/menu"),
+  setOwnMenu: (menu: OwnMenu) =>
+    request<OwnMenuView>("/me/menu", { method: "PUT", body: JSON.stringify(menu) }),
+  forgetOwnMenu: () => request<void>("/me/menu", { method: "DELETE" }),
   artifacts: () => request<ArtifactList>("/me/artifacts"),
   artifact: (id: number) => request<ArtifactDetail>(`/me/artifacts/${id}`),
   /** A signed play link for a recorded podcast episode. */

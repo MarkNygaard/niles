@@ -3,7 +3,7 @@ import { LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DESTINATIONS, PROFILE, destinationOf } from "@/lib/destinations";
-import type { Destination } from "@/lib/destinations";
+import type { Destination, MenuArtifact } from "@/lib/destinations";
 import type { MenuItem } from "@/lib/menu";
 import type { PluginPageEntry } from "@/lib/plugins";
 import type { Theme } from "@/lib/theme";
@@ -17,6 +17,8 @@ export interface AvatarMenuProps {
   items: MenuItem[];
   /** The plugins' pages, for the entries that are theirs. */
   pages?: PluginPageEntry[];
+  /** The artifacts on the person's own menu. */
+  artifacts?: MenuArtifact[];
   theme: Theme;
   onTheme: (theme: Theme) => void;
   /** Why the trigger and the Settings entry carry a dot, for a screen
@@ -39,6 +41,7 @@ export function AvatarMenu({
   avatarUrl,
   items,
   pages = [],
+  artifacts = [],
   theme,
   onTheme,
   settingsDot,
@@ -49,7 +52,7 @@ export function AvatarMenu({
     ...(email ? [PROFILE] : []),
     ...items
       .filter((item) => !item.hidden)
-      .flatMap((item) => destinationOf(item.id, pages) ?? []),
+      .flatMap((item) => destinationOf(item.id, pages, artifacts) ?? []),
   ];
 
   const dotted =

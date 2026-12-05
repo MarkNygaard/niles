@@ -37,7 +37,8 @@ use crate::wiring::presence::{build_presence, build_tado, spawn_presence_poll_lo
 use crate::wiring::speech::{LivePiper, LiveStt, build_enrollment_backend, stt_base_url};
 use crate::wiring::stores::{
     build_artifacts, build_capture_store, build_grocery_store, build_morning_claims,
-    build_override_backend, build_room_music, build_scene_store, build_timer_store, wake_up_store,
+    build_override_backend, build_person_menus, build_room_music, build_scene_store,
+    build_timer_store, wake_up_store,
 };
 use crate::{
     LOG_BUFFER, approvals, artifacts, assistant, calendar, courtesy, grocery_delivery, last_target,
@@ -928,6 +929,7 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     .with_tado(tado.clone())
     .with_voices(voices.clone())
     .with_captures(captures.clone())
+    .with_menus(build_person_menus(&cfg))
     .with_unifi(presence.as_ref().and_then(|p| p.unifi.clone()))
     .with_secrets(
         secret_store
