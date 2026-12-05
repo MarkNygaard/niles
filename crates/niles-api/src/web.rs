@@ -256,4 +256,15 @@ mod tests {
             assert_eq!(content_type, "image/png", "{icon}: {content_type}");
         }
     }
+
+    #[tokio::test]
+    async fn the_tabs_own_icons_are_there() {
+        // A browser asks for /favicon.ico whatever the page names; without
+        // the file that request fell through to the sign-in gate's 401.
+        for icon in ["/favicon-32.png", "/favicon.ico"] {
+            let (status, content_type, _) = get(icon).await;
+            assert_eq!(status, StatusCode::OK, "{icon} is missing");
+            assert!(content_type.starts_with("image/"), "{icon}: {content_type}");
+        }
+    }
 }

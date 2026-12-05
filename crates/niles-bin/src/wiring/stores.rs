@@ -202,6 +202,17 @@ pub(crate) fn build_capture_store(cfg: &Config) -> Option<Arc<niles_db::Postgres
     )))
 }
 
+/// Each person's own menu, when there is a database to keep it in.
+pub(crate) fn build_person_menus(cfg: &Config) -> Option<Arc<dyn niles_api::menus::Menus>> {
+    let database = cfg.database.as_ref()?;
+    let url = database.resolve_url().ok()?;
+    let backend = niles_db::PostgresBackend::connect_lazy(&url, database.max_connections).ok()?;
+    Some(Arc::new(niles_db::PostgresPersonMenus::new(
+        backend.pool(),
+        backend.describe_target(),
+    )))
+}
+
 /// Hands a scheduler store's changed document to a task that writes it.
 ///
 /// The scene, timer and morning-claim stores are sync — they are read on

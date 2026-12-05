@@ -987,6 +987,12 @@ summary = "A share menu on an open artifact: Share, Copy, Word for documents, pl
 since_pr = 472
 
 [[feature]]
+id = "ui-own-menu"
+category = "ui.settings"
+summary = "Your own menu in Settings → Menu, in place of everyone's, with saved items added from their share menu"
+since_pr = 562
+
+[[feature]]
 id = "plugins-speech-stream"
 category = "runtime.plugins"
 summary = "Permission-gated room speech sessions with explicit enablement, bounded work, expiry and asynchronous outcomes"

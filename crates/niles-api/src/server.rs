@@ -244,6 +244,12 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me", get(crate::me::get).put(crate::me::update))
         .route("/me/phone", delete(crate::me::forget_phone))
+        .route(
+            "/me/menu",
+            get(crate::menus::get)
+                .put(crate::menus::set)
+                .delete(crate::menus::forget),
+        )
         .route("/me/approvals", get(crate::approvals::list))
         .route("/me/approvals/history", get(crate::approvals::history))
         .route("/me/approvals/{approval}", post(crate::approvals::decide))

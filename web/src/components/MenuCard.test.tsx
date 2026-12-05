@@ -142,3 +142,28 @@ describe("MenuCard", () => {
     expect(MEDIA_SHOWN.map((o) => o.value)).toEqual(["playing", "always", "never"]);
   });
 });
+
+describe("an artifact on a person's own menu", () => {
+  const OWN: MenuLayout = {
+    avatar: [
+      { id: "settings", hidden: false },
+      { id: "artifact:12", hidden: false },
+    ],
+    main: [{ id: "media", hidden: false }],
+  };
+  const ARTIFACTS = [{ id: 12, title: "Thailand trip", kind: "trip" }];
+
+  it("is a row under its title, taken off with its button rather than hidden", () => {
+    const onChange = vi.fn();
+    render(<MenuCard layout={OWN} artifacts={ARTIFACTS} onChange={onChange} />);
+    expect(screen.getByText("Thailand trip")).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Show Thailand trip" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Thailand trip from the menu" }));
+    expect(onChange).toHaveBeenCalledWith({ avatar: ["settings"], main: ["media"], hidden: [] });
+  });
+
+  it("gives Media a switch of its own when there is no household rule to pick", () => {
+    render(<MenuCard layout={OWN} artifacts={ARTIFACTS} onChange={vi.fn()} />);
+    expect(screen.getByRole("switch", { name: "Show Media" })).toBeInTheDocument();
+  });
+});

@@ -1,4 +1,5 @@
 import { valueAt } from "@/lib/api";
+import type { OwnMenu } from "@/lib/api";
 
 /** The built-in menu entries that can be moved. Home and My profile
     are not: Home is the main navigation's first entry, My profile the
@@ -12,9 +13,28 @@ export type BuiltinEntry =
   | "automations"
   | "skills";
 
-/** A built-in entry, or a plugin's page as `<plugin-id>.<page-id>`
-    (`spotprice.electricity`), which moves and hides like the others. */
-export type MenuEntry = BuiltinEntry | `${string}.${string}`;
+/** A built-in entry, a plugin's page as `<plugin-id>.<page-id>`
+    (`spotprice.electricity`), which moves and hides like the others, or
+    an artifact somebody put on their own menu, as `artifact:<id>`. */
+export type MenuEntry = BuiltinEntry | `${string}.${string}` | `artifact:${number}`;
+
+/** The entry for artifact `id` on somebody's own menu. */
+export function artifactEntry(id: number): MenuEntry {
+  return `artifact:${id}`;
+}
+
+/** The artifact an entry names, for an `artifact:<id>` one. */
+export function artifactOf(entry: string): number | undefined {
+  const match = /^artifact:([1-9][0-9]*)$/.exec(entry);
+  return match ? Number(match[1]) : undefined;
+}
+
+/** A person's own menu, with the artifacts they can open now: one
+    deleted, or no longer shared with them, drops out. */
+export interface OwnArrangement {
+  menu: OwnMenu;
+  artifacts: number[];
+}
 
 /** Every movable built-in entry, in the order the main navigation shows
     them before anybody arranges it. */
@@ -81,20 +101,30 @@ export function isBuiltin(value: string): value is BuiltinEntry {
  * `pages` are the installed plugins' pages (`spotprice.electricity`).
  * They join like a page added in a later version; an entry naming a
  * plugin that is not installed, or is off, is left out.
+ *
+ * `own` is the person's own menu, when they have one: its lists stand in
+ * for `[menu]`'s, and it may hold their artifacts. When Media shows
+ * stays the household's, and their own list can hide it besides.
  */
 export function menuLayout(
   effective: unknown,
   playing?: boolean,
   pages: string[] = [],
+  own?: OwnArrangement,
 ): MenuLayout {
-  const isEntry = (value: string): value is MenuEntry =>
-    isBuiltin(value) || pages.includes(value);
-  const hidden = new Set(strings(valueAt(effective, "menu.hidden")));
-  const written = valueAt(effective, "menu.avatar");
+  const isEntry = (value: string): value is MenuEntry => {
+    const artifact = artifactOf(value);
+    if (artifact !== undefined) return own?.artifacts.includes(artifact) ?? false;
+    return isBuiltin(value) || pages.includes(value);
+  };
+  const hidden = new Set(own ? own.menu.hidden : strings(valueAt(effective, "menu.hidden")));
+  const written = own ? own.menu.avatar : valueAt(effective, "menu.avatar");
   const placed = [
     ...new Set(Array.isArray(written) ? strings(written).filter(isEntry) : AVATAR_AT_FIRST),
   ];
-  const arranged = strings(valueAt(effective, "menu.order")).filter(isEntry);
+  const arranged = (own ? own.menu.main : strings(valueAt(effective, "menu.order"))).filter(
+    isEntry,
+  );
   const avatarIds = [
     ...placed,
     ...AVATAR_UNLESS_PLACED.filter(
@@ -111,8 +141,37 @@ export function menuLayout(
       id === "settings"
         ? false
         : id === "media"
-          ? media === "never" || (media === "playing" && playing === false)
+          ? media === "never" ||
+            (media === "playing" && playing === false) ||
+            (own !== undefined && hidden.has(id))
           : hidden.has(id),
   });
   return { avatar: avatarIds.map(item), main: mainIds.map(item) };
+}
+
+/** A person's own menu, started from the menus as they are now: the
+    first change they make is to this copy. Media's hiding is the
+    household's rule, not an entry of theirs, so it is not copied. */
+export function ownFrom(layout: MenuLayout): OwnMenu {
+  const all = [...layout.avatar, ...layout.main];
+  return {
+    avatar: layout.avatar.map((i) => i.id),
+    main: layout.main.map((i) => i.id),
+    hidden: all.filter((i) => i.hidden && i.id !== "media").map((i) => i.id),
+  };
+}
+
+/** `menu` with artifact `id` at the end of the avatar menu, unless it is
+    there already. */
+export function withArtifact(menu: OwnMenu, id: number): OwnMenu {
+  const entry = artifactEntry(id);
+  if (menu.avatar.includes(entry) || menu.main.includes(entry)) return menu;
+  return { ...menu, avatar: [...menu.avatar, entry] };
+}
+
+/** `menu` without artifact `id`. */
+export function withoutArtifact(menu: OwnMenu, id: number): OwnMenu {
+  const entry = artifactEntry(id);
+  const keep = (list: string[]) => list.filter((e) => e !== entry);
+  return { avatar: keep(menu.avatar), main: keep(menu.main), hidden: keep(menu.hidden) };
 }

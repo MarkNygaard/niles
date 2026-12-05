@@ -47,6 +47,7 @@ pub mod logins;
 pub mod logs;
 pub mod me;
 pub mod memory;
+pub mod menus;
 pub mod music;
 pub mod notifications;
 pub mod personal_servers;

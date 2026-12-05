@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { GripVertical, Lock } from "lucide-react";
+import { GripVertical, Lock, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -9,7 +10,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { HOME, PROFILE, destinationOf } from "@/lib/destinations";
+import type { MenuArtifact } from "@/lib/destinations";
 import { edgeScroll, useGripsHoldStill, visibleBottom } from "@/lib/drag";
+import { artifactOf } from "@/lib/menu";
 import type { MediaShown, MenuEntry, MenuLayout } from "@/lib/menu";
 import type { PluginPageEntry } from "@/lib/plugins";
 import { cn } from "@/lib/utils";
@@ -90,10 +93,15 @@ export interface MenuCardProps {
   disabled?: boolean;
   /** Both menus and what is hidden, once anything has changed. */
   onChange: (next: Lists & { hidden: MenuEntry[] }) => void;
-  mediaShown: MediaShown;
-  onMediaShown: (shown: MediaShown) => void;
+  /** When Media shows, the household's. Without it, as on a person's
+      own menu, Media has a switch like the others. */
+  mediaShown?: MediaShown;
+  onMediaShown?: (shown: MediaShown) => void;
   /** The plugins' pages, which move and hide like the built-in ones. */
   pages?: PluginPageEntry[];
+  /** The artifacts on a person's own menu, which move like the others
+      and are taken off rather than hidden. */
+  artifacts?: MenuArtifact[];
 }
 
 type Row =
@@ -122,6 +130,7 @@ export function MenuCard({
   mediaShown,
   onMediaShown,
   pages = [],
+  artifacts = [],
 }: MenuCardProps) {
   const [held, setHeld] = useState<{
     id: MenuEntry;
@@ -143,8 +152,8 @@ export function MenuCard({
   const hidden = new Set(
     [...layout.avatar, ...layout.main].filter((i) => i.hidden).map((i) => i.id),
   );
-  // Media's hiding is its own setting, not the switch's.
-  hidden.delete("media");
+  // Media's hiding is its own setting, not the switch's, where it has one.
+  if (onMediaShown) hidden.delete("media");
   const rows: Row[] = [
     { kind: "heading", label: "Avatar menu" },
     { kind: "locked", label: PROFILE.label, icon: PROFILE.icon },
@@ -232,7 +241,7 @@ export function MenuCard({
           );
         }
         const { id } = row;
-        const destination = destinationOf(id, pages);
+        const destination = destinationOf(id, pages, artifacts);
         if (!destination) return null;
         const lifted = held?.id === id;
         return (
@@ -303,7 +312,22 @@ export function MenuCard({
               {id === "settings" ? (
                 // The way back here: it moves, but it does not hide.
                 <span className="text-muted-foreground text-xs">Always shown</span>
-              ) : id === "media" ? (
+              ) : artifactOf(id) !== undefined ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${destination.label} from the menu`}
+                  disabled={disabled}
+                  onClick={() => {
+                    const without = (list: MenuEntry[]) => list.filter((e) => e !== id);
+                    const next = new Set(hidden);
+                    next.delete(id);
+                    save({ avatar: without(lists.avatar), main: without(lists.main) }, next);
+                  }}
+                >
+                  <X />
+                </Button>
+              ) : id === "media" && mediaShown && onMediaShown ? (
                 <Select
                   items={MEDIA_SHOWN}
                   value={mediaShown}
