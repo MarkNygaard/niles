@@ -353,7 +353,7 @@ export function ChatView({
             "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
           )}
         >
-          <NilesAvatar className="size-22 sm:size-12" />
+          <NilesAvatar className="size-18 sm:size-12" />
         </button>
         {(turns.length > 0 || busy) && (
           <Button
@@ -603,7 +603,7 @@ export function ChatView({
                   send(draft);
                 }
               }}
-              rows={2}
+              rows={1}
               placeholder={
                 dictation.recording
                   ? "Listening…"
@@ -613,8 +613,10 @@ export function ChatView({
               }
               aria-label="Message Niles"
               // The messages' size, and never under 16px in a hand:
-              // smaller, iOS zooms in when the field is tapped.
-              className="max-h-40 px-3 pt-3 text-[17px] sm:text-[15px] md:text-[15px]"
+              // smaller, iOS zooms in when the field is tapped. One line
+              // tall on a phone, where the screen is short, and growing
+              // with what is typed; two on a computer.
+              className="max-h-40 min-h-0 px-3 pt-3 text-[17px] sm:min-h-16 sm:text-[15px] md:text-[15px]"
             />
             <InputGroupAddon align="block-end" className="justify-between">
               {/* On iOS this offers Photo Library, Take Photo and Choose
