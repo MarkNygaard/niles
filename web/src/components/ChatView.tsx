@@ -302,7 +302,11 @@ export function ChatView({
         className={cn(
           "pointer-events-none sticky z-20 -mx-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:-mx-6 sm:px-6",
           "top-(--header-h)",
-          "from-background via-background/95 -mb-6 bg-linear-to-b from-65% to-transparent pb-6",
+          "from-background bg-linear-to-b to-transparent",
+          // On a phone the fade starts behind the face and runs on below
+          // it, so messages fade out as they pass under Niles.
+          "via-background/80 -mb-6 from-30% via-55% pb-8",
+          "sm:via-background/95 sm:-mb-6 sm:from-65% sm:via-82% sm:pb-6",
         )}
       >
         <span aria-hidden />
@@ -318,7 +322,7 @@ export function ChatView({
             "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
           )}
         >
-          <NilesAvatar className="size-12" />
+          <NilesAvatar className="size-22 sm:size-12" />
         </button>
         {(turns.length > 0 || busy) && (
           <Button
@@ -530,7 +534,13 @@ export function ChatView({
           {/* One box: the text on top, starting two lines tall so the
               placeholder has a line of its own, and the buttons on a
               row along its bottom. */}
-          <InputGroup className="bg-background rounded-2xl">
+          <InputGroup
+            className={cn(
+              "bg-background rounded-2xl",
+              // No focus ring: the caret is enough to show where typing goes.
+              "has-[[data-slot=input-group-control]:focus-visible]:border-input has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+            )}
+          >
             <InputGroupTextarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
