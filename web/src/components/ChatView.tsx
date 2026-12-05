@@ -341,8 +341,8 @@ export function ChatView({
 
       {loading && (
         <div className="flex flex-col gap-3" aria-label="Loading the conversation">
-          <Skeleton className="h-9 w-2/3 self-end rounded-2xl" />
-          <Skeleton className="h-16 w-3/4 rounded-2xl" />
+          <Skeleton className="h-9 w-2/3 self-end rounded-3xl" />
+          <Skeleton className="h-16 w-3/4 rounded-3xl" />
         </div>
       )}
       {/* At the bottom, just above the field, the way a messages app
@@ -536,7 +536,7 @@ export function ChatView({
               row along its bottom. */}
           <InputGroup
             className={cn(
-              "bg-background rounded-2xl",
+              "bg-background rounded-3xl",
               // No focus ring: the caret is enough to show where typing goes.
               "has-[[data-slot=input-group-control]:focus-visible]:border-input has-[[data-slot=input-group-control]:focus-visible]:ring-0",
             )}
@@ -703,12 +703,12 @@ function Bubble({ from, children }: { from: "you" | "niles"; children: React.Rea
       className={cn(
         // A size up in a hand, where the chat is read at arm's length
         // and the field below is already 16px (smaller, iOS zooms in).
-        "max-w-[85%] rounded-2xl px-3.5 py-2 text-base sm:text-sm",
+        "max-w-[85%] rounded-3xl px-4 py-2.5 text-base sm:text-sm",
         // What was typed is shown as typed, line breaks and all; a
         // reply's lines are its markdown's business.
         from === "you"
-          ? "bg-primary text-primary-foreground self-end rounded-br-md whitespace-pre-wrap"
-          : "bg-card self-start rounded-bl-md",
+          ? "bg-bubble text-bubble-foreground self-end whitespace-pre-wrap"
+          : "bg-card self-start",
       )}
     >
       {children}
@@ -732,7 +732,7 @@ function Attachments({ conversation, items }: { conversation: number; items: Att
             width={a.width}
             height={a.height}
             loading="lazy"
-            className="h-auto max-h-48 w-auto max-w-full rounded-xl"
+            className="h-auto max-h-48 w-auto max-w-full rounded-2xl"
           />
         ) : (
           <a
