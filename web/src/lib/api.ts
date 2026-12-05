@@ -1305,8 +1305,9 @@ export interface Memory {
   forgotten: { target: MemoryTarget; text: string; at: string }[];
 }
 
-/** One conversation in the list: newest first, the signed-in person's
-    own. A new one starts after five minutes of quiet. */
+/** One conversation in the list: the signed-in person's own, pinned
+    ones first (the latest pinned on top), then the rest newest first.
+    A new one starts after five minutes of quiet. */
 export interface ConversationSummary {
   id: number;
   /** The first thing said, shortened by the server. */
@@ -1316,6 +1317,8 @@ export interface ConversationSummary {
   turns: number;
   /** Whether any of it was said to a satellite. */
   spoken: boolean;
+  /** When it was pinned to the top of the list; null when it isn't. */
+  pinned_at: string | null;
 }
 
 /** Niles reading a rule back and asking whether to save it. */
@@ -2058,6 +2061,10 @@ export const api = {
     }),
   deleteConversation: (id: number) =>
     request<void>(`/chat/conversations/${id}`, { method: "DELETE" }),
+  pinConversation: (id: number) =>
+    request<void>(`/chat/conversations/${id}/pin`, { method: "PUT" }),
+  unpinConversation: (id: number) =>
+    request<void>(`/chat/conversations/${id}/pin`, { method: "DELETE" }),
   dictate: (audio: Blob) =>
     request<{ text: string }>("/chat/dictation", {
       method: "POST",

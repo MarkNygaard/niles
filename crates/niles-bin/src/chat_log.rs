@@ -110,6 +110,7 @@ impl ChatLog {
                 last_at: r.last_at,
                 turns: r.turns,
                 spoken: r.spoken,
+                pinned_at: r.pinned_at,
             })
             .collect())
     }
@@ -135,6 +136,18 @@ impl ChatLog {
 
     pub(crate) async fn delete(&self, person: &str, id: i64) -> Result<bool, String> {
         self.table.delete(person, id).await
+    }
+
+    pub(crate) async fn pin(
+        &self,
+        person: &str,
+        id: i64,
+        pin: niles_api::chat::Pin,
+    ) -> Result<bool, String> {
+        match pin {
+            niles_api::chat::Pin::Pinned => self.table.pin(person, id).await,
+            niles_api::chat::Pin::Unpinned => self.table.unpin(person, id).await,
+        }
     }
 
     /// Keep one uploaded file, owned by `person` from the moment it is
