@@ -36,6 +36,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `api-artifact-pages` | An artifact's page_html and the house's today on GET /me/artifacts/{id}; PATCH remove_page; each version with its page | [#440](https://github.com/MarkNygaard/niles/pull/440) |
 | `api-artifact-shares` | GET/PUT/DELETE /me/artifacts/{id}/shares, its owner's only; every artifact route answers by owner, edit or view | [#452](https://github.com/MarkNygaard/niles/pull/452) |
 | `api-chat-attachments` | POST /chat takes a multipart body with up to 5 files of 10 MB; GET …/attachments/{a} serves one to its owner | [#449](https://github.com/MarkNygaard/niles/pull/449) |
+| `api-chat-pin` | PUT and DELETE /chat/conversations/{id}/pin pin a person's own conversation to the top of GET /chat/conversations | [#553](https://github.com/MarkNygaard/niles/pull/553) |
 | `api-me-approvals` | GET /me/approvals, POST /me/approvals/{id}, GET /me/approvals/history?before=; the caller's own only | [#455](https://github.com/MarkNygaard/niles/pull/455) |
 | `api-me-notifications` | GET /me/notifications?before= (50 a page, with unread) and POST /me/notifications/read; the signed-in person's own only | [#483](https://github.com/MarkNygaard/niles/pull/483) |
 | `api-plugins-manage` | POST /plugins/install/preview and /plugins/install; update, rollback, enable, disable and DELETE per plugin | [#390](https://github.com/MarkNygaard/niles/pull/390) |
@@ -117,6 +118,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `notify-approval-waiting` | Something waiting for your yes is on your page at once, on your devices at once or a minute later; a tap opens its card | [#483](https://github.com/MarkNygaard/niles/pull/483) |
 | `push-approval-buttons` | On Android and computers an approval's notification has Deny, Approve where a spoken yes counts, Review for a mail | [#485](https://github.com/MarkNygaard/niles/pull/485) |
 | `push-approval-replaced` | Answered or lapsed, an approval's notification is replaced quietly on your other devices with what became of it | [#485](https://github.com/MarkNygaard/niles/pull/485) |
+| `schedule-acts-on-a-login` | A schedule can be allowed to sign in, click and submit on one saved login's sites with no card; typing and paying ask | [#544](https://github.com/MarkNygaard/niles/pull/544) |
 | `artifacts-designed-pages` | A new trip or training plan comes with a page the assistant designs as it writes it; the built-in view is a fallback | [#506](https://github.com/MarkNygaard/niles/pull/506) |
 | `artifacts-documents` | Claude or ChatGPT saves documents for you, with versions, and writes a big one in the background | [#429](https://github.com/MarkNygaard/niles/pull/429) |
 | `artifacts-edits` | Small changes to a saved item or its page made in the chat as edits; big or slow ones finish in the background | [#474](https://github.com/MarkNygaard/niles/pull/474) |
@@ -163,6 +165,10 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `notify-workout-counted` | A notification once per workout counted on your plan: Your 8.2 km run on Saturday was counted as the long run | [#483](https://github.com/MarkNygaard/niles/pull/483) |
 | `training-plan-follows-runs` | A training plan follows your Strava runs: each marks its session done, and Claude or ChatGPT adjusts what is to come | [#436](https://github.com/MarkNygaard/niles/pull/436) |
 | `training-strava-sync` | Each person's own Strava: 180 days on connect, then a poll every 15 minutes within Strava's rate limits | [#418](https://github.com/MarkNygaard/niles/pull/418) |
+
+### `schedule-acts-on-a-login` — example phrasings
+
+- every Monday at midnight, book Tuesday's yoga class on my gym login
 
 ### `artifacts-designed-pages` — example phrasings
 
@@ -239,6 +245,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `ui-artifact-pictures` | Pictures drawn from Niles's own copies with their credit; a picture by its web address is never fetched | [#442](https://github.com/MarkNygaard/niles/pull/442) |
 | `ui-artifact-share-menu` | A share menu on an open artifact: Share, Copy, Word for documents, plans and trips, Markdown, a podcast's MP3 | [#472](https://github.com/MarkNygaard/niles/pull/472) |
 | `ui-artifact-sharing` | Share from an open artifact: None, View or Edit for each person; Saved marks what is shared and who changed it last | [#452](https://github.com/MarkNygaard/niles/pull/452) |
+| `ui-chat-pin-conversation` | Pin a conversation in the Niles panel and it stays on top under Pinned, kept however many new ones start | [#553](https://github.com/MarkNygaard/niles/pull/553) |
 | `ui-push-nudge` | While a document is being written, one tap on "Notify me when it's done" turns notifications on for this device | [#432](https://github.com/MarkNygaard/niles/pull/432) |
 | `ui-saved-artifacts` | Saved tab: pin, archive, rename, tick checklists, restore versions; a card with a preview under the reply | [#429](https://github.com/MarkNygaard/niles/pull/429) |
 | `ui-training-plan-sessions` | Tap a training plan's session to mark it done or skipped, and read the coach's notes on the plan | [#436](https://github.com/MarkNygaard/niles/pull/436) |
@@ -254,6 +261,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `ui-web-search-addon` | Web search (SearXNG) as an add-on: its address saved in the app, its status, a Test of web and image search, Remove | [#451](https://github.com/MarkNygaard/niles/pull/451) |
 | `ui-installable` | Install the dashboard to a phone's Home Screen as an app | [#179](https://github.com/MarkNygaard/niles/pull/179) |
 | `ui-room-card-blinds` | A room card with lights and blinds has separate Lights and Blinds buttons beside Heating, each opening its own sheet | [#404](https://github.com/MarkNygaard/niles/pull/404) |
+| `ui-room-card-heating-now` | A room card's flame is filled while tado says that room's radiator is heating | [#556](https://github.com/MarkNygaard/niles/pull/556) |
 | `ui-room-dashboard` | Web dashboard of every room, switching a whole room or one light | [#178](https://github.com/MarkNygaard/niles/pull/178) |
 | `ui-room-hidden` | Hide a room from the dashboard's grid in Settings → Rooms; voice, rules, the API and the house's counts still reach it | [#404](https://github.com/MarkNygaard/niles/pull/404) |
 | `ui-notifications-bell` | The bell counts what is unread, 9+ over nine, live; opening the page reads what is on it, and every bell of yours clears | [#483](https://github.com/MarkNygaard/niles/pull/483) |

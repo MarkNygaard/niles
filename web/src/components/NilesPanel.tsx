@@ -220,7 +220,9 @@ export function NilesPanel({
           className="min-h-0 flex-1 flex-col gap-0"
         >
           <div className="shrink-0 px-4 pb-2">
-            <TabsList className="h-10 w-full rounded-full p-1">
+            {/* The height under the horizontal variant too: the list sets
+                its own h-8 there, which a plain h-11 does not outrank. */}
+            <TabsList className="h-11 w-full rounded-full p-1 group-data-horizontal/tabs:h-11">
               {tabs.map((t) => (
                 <TabsTrigger
                   key={t.id}

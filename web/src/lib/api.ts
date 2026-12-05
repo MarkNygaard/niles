@@ -154,12 +154,16 @@ export interface Schedule {
   paused: boolean;
   /** When it runs next; null while paused. */
   next_due: string | null;
+  /** The saved login on whose sites its runs click, choose, submit and
+      sign in without asking; null when every step asks. */
+  acts_on: number | null;
 }
 
 export interface ScheduleDraft {
   name: string;
   instruction: string;
   when: ScheduleWhen;
+  acts_on: number | null;
 }
 
 export interface ScheduleList {
@@ -729,6 +733,9 @@ export interface Zone {
   humidity: number | null;
   target: number | null;
   on: boolean;
+  /** Whether the radiator is heating right now: on, answering, and
+      asking for heat. A zone that has reached its target is not. */
+  heating: boolean;
   overridden: boolean;
   reachable: boolean;
   /**
@@ -1305,8 +1312,9 @@ export interface Memory {
   forgotten: { target: MemoryTarget; text: string; at: string }[];
 }
 
-/** One conversation in the list: newest first, the signed-in person's
-    own. A new one starts after five minutes of quiet. */
+/** One conversation in the list: the signed-in person's own, pinned
+    ones first (the latest pinned on top), then the rest newest first.
+    A new one starts after five minutes of quiet. */
 export interface ConversationSummary {
   id: number;
   /** The first thing said, shortened by the server. */
@@ -1316,6 +1324,8 @@ export interface ConversationSummary {
   turns: number;
   /** Whether any of it was said to a satellite. */
   spoken: boolean;
+  /** When it was pinned to the top of the list; null when it isn't. */
+  pinned_at: string | null;
 }
 
 /** Niles reading a rule back and asking whether to save it. */
@@ -1590,11 +1600,12 @@ export interface DecidedApproval {
   title: string;
   summary: string;
   status: Exclude<ApprovalStatus, "pending">;
-  /** What the person chose; null for a lapse. */
-  decision: Decision | null;
+  /** What the person chose; null for a lapse. "schedule" when a
+      schedule's run took the step on its own, as its person allowed. */
+  decision: Decision | "schedule" | null;
   outcome: string | null;
-  decided_via: "app" | "voice" | null;
-  asked_via: "app" | "voice";
+  decided_via: "app" | "voice" | "schedule" | null;
+  asked_via: "app" | "voice" | "schedule";
   asked_at: string;
   decided_at: string | null;
   conversation_id: number | null;
@@ -2058,6 +2069,10 @@ export const api = {
     }),
   deleteConversation: (id: number) =>
     request<void>(`/chat/conversations/${id}`, { method: "DELETE" }),
+  pinConversation: (id: number) =>
+    request<void>(`/chat/conversations/${id}/pin`, { method: "PUT" }),
+  unpinConversation: (id: number) =>
+    request<void>(`/chat/conversations/${id}/pin`, { method: "DELETE" }),
   dictate: (audio: Blob) =>
     request<{ text: string }>("/chat/dictation", {
       method: "POST",

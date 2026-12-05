@@ -54,6 +54,10 @@ pub fn router(state: AppState) -> Router {
             get(crate::chat::conversation).delete(crate::chat::delete),
         )
         .route(
+            "/chat/conversations/{id}/pin",
+            put(crate::chat::pin).delete(crate::chat::unpin),
+        )
+        .route(
             "/chat/conversations/{id}/proposal",
             post(crate::chat::answer),
         )

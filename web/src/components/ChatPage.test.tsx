@@ -33,6 +33,7 @@ function summary(id: number, title: string, rest: Partial<ConversationSummary> =
     last_at: ago(MINUTE),
     turns: 1,
     spoken: false,
+    pinned_at: null,
     ...rest,
   } satisfies ConversationSummary;
 }
@@ -900,6 +901,39 @@ describe("ChatPage", () => {
     // The list is asked again, and the one on screen stays.
     await waitFor(() => expect(api.conversations).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Only you, Sir.")).toBeInTheDocument();
+  });
+
+  it("pins a conversation and asks for the list again", async () => {
+    show([CURTAINS, MILK]);
+    const pin = vi.spyOn(api, "pinConversation").mockResolvedValue(undefined);
+    const dialog = await openPanel();
+    const row = dialog.getByText(MILK.title).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Pin" }));
+    await waitFor(() => expect(pin).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(api.conversations).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows pinned conversations under their own heading, and unpins one", async () => {
+    show([summary(7, MILK.title, { pinned_at: ago(MINUTE) }), CURTAINS]);
+    const unpin = vi.spyOn(api, "unpinConversation").mockResolvedValue(undefined);
+    const dialog = await openPanel();
+    const pinned = within(await dialog.findByRole("list", { name: "Pinned conversations" }));
+    expect(pinned.getByText(MILK.title)).toBeInTheDocument();
+    expect(pinned.queryByText(CURTAINS.title)).toBeNull();
+    expect(dialog.getByText("Recent")).toBeInTheDocument();
+    const recent = within(dialog.getByRole("list", { name: "Conversations" }));
+    expect(recent.getByText(CURTAINS.title)).toBeInTheDocument();
+
+    fireEvent.click(pinned.getByRole("button", { name: "Unpin" }));
+    await waitFor(() => expect(unpin).toHaveBeenCalledWith(7));
+  });
+
+  it("shows no headings when nothing is pinned", async () => {
+    show([CURTAINS, MILK]);
+    const dialog = await openPanel();
+    await dialog.findByText(MILK.title);
+    expect(dialog.queryByText("Pinned")).toBeNull();
+    expect(dialog.queryByText("Recent")).toBeNull();
   });
 
   it("keeps a conversation when the delete is called off", async () => {

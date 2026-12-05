@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.12.0](https://github.com/MarkNygaard/niles/compare/v0.11.0...v0.12.0) (2026-12-05)
+
+
+### Features
+
+* **chat:** pin a conversation so it stays at the top of the list (NIL-95) ([#553](https://github.com/MarkNygaard/niles/issues/553)) ([a5facf5](https://github.com/MarkNygaard/niles/commit/a5facf59d7ccf417d6db3950327ac18dd4f63f89))
+* **dashboard:** a room card's flame is filled while its heating is running (NIL-98) ([#556](https://github.com/MarkNygaard/niles/issues/556)) ([2ed7556](https://github.com/MarkNygaard/niles/commit/2ed75562dc9b51bd425490e47b2dc2eb9982f473))
+* **schedules:** a schedule allowed when it's made to act on one saved login's sites (NIL-87) ([#544](https://github.com/MarkNygaard/niles/issues/544)) ([12a4afd](https://github.com/MarkNygaard/niles/commit/12a4afdd4d05a6278b47ed779d9f6d6015e64b3d))
+* **web:** your messages in gray, rounder corners in the chat, and a taller panel tab bar (NIL-94) ([#551](https://github.com/MarkNygaard/niles/issues/551)) ([141638f](https://github.com/MarkNygaard/niles/commit/141638fffde9ba0da756b4933a477685ebf75f04))
+
+
+### Fixes
+
+* **mail:** a reply sent from an Outlook account keeps its line breaks (NIL-96) ([#555](https://github.com/MarkNygaard/niles/issues/555)) ([c367cd0](https://github.com/MarkNygaard/niles/commit/c367cd079a288063390b619299f250a93b9af561))
+* **web:** a new card or an updated artifact in the chat scrolls into view (NIL-97) ([#554](https://github.com/MarkNygaard/niles/issues/554)) ([076d869](https://github.com/MarkNygaard/niles/commit/076d8693af5c34535bf7ebb1c546fa3acf9173ce))
+* **web:** chat messages at 17 px on a phone and 15 px on a computer (NIL-99) ([#557](https://github.com/MarkNygaard/niles/issues/557)) ([b999b1c](https://github.com/MarkNygaard/niles/commit/b999b1cdb9cc1bc5f4e6283b333a772b6497a086))
+* **web:** no focus ring on the message box, and on a phone a bigger Niles with a longer fade under it (NIL-93) ([#550](https://github.com/MarkNygaard/niles/issues/550)) ([f1dc661](https://github.com/MarkNygaard/niles/commit/f1dc6611fd7636d273441c2b505b993acfd47ade))
+
 ## [0.11.0](https://github.com/MarkNygaard/niles/compare/v0.10.0...v0.11.0) (2026-12-05)
 
 

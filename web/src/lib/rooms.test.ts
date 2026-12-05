@@ -563,6 +563,7 @@ describe("subtitle", () => {
       overridden: false,
       reachable: true,
       until: null,
+      heating: false,
       placed_by: "paired",
       ...zone,
     },
@@ -604,6 +605,7 @@ describe("a room's readings", () => {
       overridden: false,
       reachable: true,
       until: null,
+      heating: false,
       placed_by: "paired",
       ...zone,
     } as Zone),
@@ -648,6 +650,7 @@ describe("a boost that is still running", () => {
     overridden: until !== null,
     reachable: true,
     until,
+    heating: false,
     placed_by: "paired",
   });
 

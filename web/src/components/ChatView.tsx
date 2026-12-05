@@ -101,6 +101,10 @@ export interface ChatViewProps {
   highlight?: string | null;
 }
 
+/** How near the bottom, in pixels, still counts as at the end of the
+    conversation: a few lines, so a small nudge doesn't stop the follow. */
+const FOLLOW_WITHIN = 80;
+
 /**
  * One conversation with Niles, spoken to a satellite or typed here, and
  * the field to carry it on.
@@ -206,6 +210,7 @@ export function ChatView({
   // when it is first drawn. Only `#root` is moved, as above.
   const list = useRef<HTMLOListElement>(null);
   const centred = useRef<string | null>(null);
+  const following = useRef(true);
   useEffect(() => {
     if (!highlight) {
       centred.current = null;
@@ -218,10 +223,36 @@ export function ChatView({
     ).find((el) => el.dataset.approval === highlight);
     if (!root || !card) return;
     centred.current = highlight;
+    // Placed on purpose: the bottom is not followed away from it.
+    following.current = false;
     const at = card.getBoundingClientRect();
     const top = at.top - root.getBoundingClientRect().top + root.scrollTop;
     root.scrollTo?.({ top: Math.max(0, top - (root.clientHeight - at.height) / 2) });
   }, [highlight, turns]);
+
+  // While the person is at the end of the conversation, whatever makes it
+  // taller is followed into view: an approval card, an artifact that grew,
+  // a picture that loaded. None of those changes the number of turns.
+  // Scrolled up to read, they are left where they are.
+  useEffect(() => {
+    const root = document.getElementById("root");
+    if (!root) return;
+    const onScroll = () => {
+      following.current = root.scrollHeight - root.scrollTop - root.clientHeight <= FOLLOW_WITHIN;
+    };
+    root.addEventListener("scroll", onScroll, { passive: true });
+    return () => root.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    const root = document.getElementById("root");
+    const el = list.current;
+    if (!root || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) root.scrollTo?.({ top: root.scrollHeight });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // The tab bar steps aside while the keyboard is up; see TabBar.
   useEffect(
@@ -302,7 +333,11 @@ export function ChatView({
         className={cn(
           "pointer-events-none sticky z-20 -mx-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 sm:-mx-6 sm:px-6",
           "top-(--header-h)",
-          "from-background via-background/95 -mb-6 bg-linear-to-b from-65% to-transparent pb-6",
+          "from-background bg-linear-to-b to-transparent",
+          // On a phone the fade starts behind the face and runs on below
+          // it, so messages fade out as they pass under Niles.
+          "via-background/80 -mb-6 from-30% via-55% pb-8",
+          "sm:via-background/95 sm:-mb-6 sm:from-65% sm:via-82% sm:pb-6",
         )}
       >
         <span aria-hidden />
@@ -318,7 +353,7 @@ export function ChatView({
             "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
           )}
         >
-          <NilesAvatar className="size-12" />
+          <NilesAvatar className="size-22 sm:size-12" />
         </button>
         {(turns.length > 0 || busy) && (
           <Button
@@ -337,8 +372,8 @@ export function ChatView({
 
       {loading && (
         <div className="flex flex-col gap-3" aria-label="Loading the conversation">
-          <Skeleton className="h-9 w-2/3 self-end rounded-2xl" />
-          <Skeleton className="h-16 w-3/4 rounded-2xl" />
+          <Skeleton className="h-9 w-2/3 self-end rounded-3xl" />
+          <Skeleton className="h-16 w-3/4 rounded-3xl" />
         </div>
       )}
       {/* At the bottom, just above the field, the way a messages app
@@ -357,7 +392,11 @@ export function ChatView({
             <Bubble from="niles">
               {/* Replies come as markdown — bold, lists, a link —
                   where what the person typed is shown as typed. */}
-              <Markdown source={turn.reply} breaks className="gap-2 text-base leading-normal sm:text-sm" />
+              <Markdown
+                source={turn.reply}
+                breaks
+                className="gap-2 text-[17px] leading-normal sm:text-[15px]"
+              />
             </Bubble>
             {(turn.by || turn.fallback) && <Credit turn={turn} />}
             {turn.artifacts?.map((card) => (
@@ -530,7 +569,13 @@ export function ChatView({
           {/* One box: the text on top, starting two lines tall so the
               placeholder has a line of its own, and the buttons on a
               row along its bottom. */}
-          <InputGroup className="bg-background rounded-2xl">
+          <InputGroup
+            className={cn(
+              "bg-background rounded-3xl",
+              // No focus ring: the caret is enough to show where typing goes.
+              "has-[[data-slot=input-group-control]:focus-visible]:border-input has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+            )}
+          >
             <InputGroupTextarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -567,7 +612,9 @@ export function ChatView({
                     : "Message Niles"
               }
               aria-label="Message Niles"
-              className="max-h-40 px-3 pt-3"
+              // The messages' size, and never under 16px in a hand:
+              // smaller, iOS zooms in when the field is tapped.
+              className="max-h-40 px-3 pt-3 text-[17px] sm:text-[15px] md:text-[15px]"
             />
             <InputGroupAddon align="block-end" className="justify-between">
               {/* On iOS this offers Photo Library, Take Photo and Choose
@@ -691,14 +738,14 @@ function Bubble({ from, children }: { from: "you" | "niles"; children: React.Rea
   return (
     <div
       className={cn(
-        // A size up in a hand, where the chat is read at arm's length
-        // and the field below is already 16px (smaller, iOS zooms in).
-        "max-w-[85%] rounded-2xl px-3.5 py-2 text-base sm:text-sm",
+        // iPhone's own body size in a hand, as messages apps use, where
+        // the chat is read at arm's length; a size down on a computer.
+        "max-w-[85%] rounded-3xl px-4 py-2.5 text-[17px] leading-normal sm:text-[15px]",
         // What was typed is shown as typed, line breaks and all; a
         // reply's lines are its markdown's business.
         from === "you"
-          ? "bg-primary text-primary-foreground self-end rounded-br-md whitespace-pre-wrap"
-          : "bg-card self-start rounded-bl-md",
+          ? "bg-bubble text-bubble-foreground self-end whitespace-pre-wrap"
+          : "bg-card self-start",
       )}
     >
       {children}
@@ -722,7 +769,7 @@ function Attachments({ conversation, items }: { conversation: number; items: Att
             width={a.width}
             height={a.height}
             loading="lazy"
-            className="h-auto max-h-48 w-auto max-w-full rounded-xl"
+            className="h-auto max-h-48 w-auto max-w-full rounded-2xl"
           />
         ) : (
           <a

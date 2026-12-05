@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Mic, SquarePen, Trash2 } from "lucide-react";
+import { Mic, Pin, PinOff, SquarePen, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ConversationSummary } from "@/lib/api";
@@ -15,11 +15,14 @@ export interface ConversationListProps {
   onPick: (id: number) => void;
   onNew: () => void;
   onDelete: (id: number) => Promise<unknown>;
+  /** Pin it to the top of the list (`true`) or let it go back (`false`). */
+  onPin: (id: number, pinned: boolean) => Promise<unknown>;
 }
 
 /**
- * The person's past conversations with Niles, spoken and typed, newest
- * first: the Conversations tab of Niles's panel.
+ * The person's past conversations with Niles, spoken and typed: the
+ * Conversations tab of Niles's panel. Pinned ones sit on top under their
+ * own heading, the rest follow newest first, in the order the server sends.
  */
 export function ConversationList({
   conversations,
@@ -28,6 +31,7 @@ export function ConversationList({
   onPick,
   onNew,
   onDelete,
+  onPin,
 }: ConversationListProps) {
   const [confirming, setConfirming] = useState<ConversationSummary>();
   const [deleting, setDeleting] = useState(false);
@@ -80,6 +84,48 @@ export function ConversationList({
     "hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
   );
 
+  const pinned = conversations?.filter((c) => c.pinned_at) ?? [];
+  const recent = conversations?.filter((c) => !c.pinned_at) ?? [];
+
+  const item = (c: ConversationSummary) => (
+    <li key={c.id} className="flex items-center gap-1">
+      <button
+        type="button"
+        aria-current={c.id === current ? "true" : undefined}
+        onClick={() => onPick(c.id)}
+        className={cn(row, c.id === current && "bg-muted")}
+      >
+        <span className="block truncate text-sm">{c.title}</span>
+        <span className="text-muted-foreground flex items-center gap-1 text-xs">
+          {c.spoken && (
+            <span role="img" aria-label="Said to a satellite" className="inline-flex">
+              <Mic className="size-3" aria-hidden />
+            </span>
+          )}
+          {relativeTime(c.last_at)} · {c.turns === 1 ? "1 turn" : `${c.turns} turns`}
+        </span>
+      </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={c.pinned_at ? "Unpin" : "Pin"}
+        onClick={() => void onPin(c.id, !c.pinned_at).catch(() => undefined)}
+        className="text-muted-foreground shrink-0"
+      >
+        {c.pinned_at ? <PinOff /> : <Pin />}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Delete"
+        onClick={() => setConfirming(c)}
+        className="text-muted-foreground shrink-0"
+      >
+        <Trash2 />
+      </Button>
+    </li>
+  );
+
   return (
     <div className="flex flex-col gap-1">
       <button type="button" onClick={onNew} className={cn(row, "flex items-center gap-2 text-sm")}>
@@ -98,38 +144,27 @@ export function ConversationList({
           Nothing yet. What you say to Niles, out loud or here, is kept here.
         </p>
       ) : (
-        <ul aria-label="Conversations" className="flex flex-col">
-          {conversations.map((c) => (
-            <li key={c.id} className="flex items-center gap-1">
-              <button
-                type="button"
-                aria-current={c.id === current ? "true" : undefined}
-                onClick={() => onPick(c.id)}
-                className={cn(row, c.id === current && "bg-muted")}
-              >
-                <span className="block truncate text-sm">{c.title}</span>
-                <span className="text-muted-foreground flex items-center gap-1 text-xs">
-                  {c.spoken && (
-                    <span role="img" aria-label="Said to a satellite" className="inline-flex">
-                      <Mic className="size-3" aria-hidden />
-                    </span>
-                  )}
-                  {relativeTime(c.last_at)} · {c.turns === 1 ? "1 turn" : `${c.turns} turns`}
-                </span>
-              </button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Delete"
-                onClick={() => setConfirming(c)}
-                className="text-muted-foreground shrink-0"
-              >
-                <Trash2 />
-              </Button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {pinned.length > 0 && (
+            <>
+              <Heading>Pinned</Heading>
+              <ul aria-label="Pinned conversations" className="flex flex-col">
+                {pinned.map(item)}
+              </ul>
+              {recent.length > 0 && <Heading>Recent</Heading>}
+            </>
+          )}
+          {recent.length > 0 && (
+            <ul aria-label="Conversations" className="flex flex-col">
+              {recent.map(item)}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );
+}
+
+function Heading({ children }: { children: string }) {
+  return <h4 className="text-muted-foreground px-2 pt-2 text-xs font-medium">{children}</h4>;
 }

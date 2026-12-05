@@ -54,6 +54,8 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-bubble-foreground: var(--bubble-foreground);
+  --color-bubble: var(--bubble);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -123,6 +125,11 @@
   --foreground: oklch(0.25 0.006 285);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.25 0.006 285);
+  /* Your own messages in the chat: a step darker than the page, so they
+     stand apart from it and from Niles's white ones without a colour of
+     their own; green is kept for what you press. */
+  --bubble: oklch(0.94 0.003 286);
+  --bubble-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.25 0.006 285);
   /* Niles's colour: the app speaking. Primary buttons, the selected
@@ -275,6 +282,8 @@
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
   --card-foreground: oklch(0.985 0 0);
+  --bubble: oklch(0.36 0 0);
+  --bubble-foreground: var(--foreground);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.42 0.085 158);

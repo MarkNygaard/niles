@@ -268,6 +268,59 @@ describe("ChatView", () => {
     root.remove();
   });
 
+  describe("the end of the conversation", () => {
+    let grow = () => {};
+    const handlers = { onSend: vi.fn(), onNew: vi.fn(), onOpenPanel: vi.fn(), onAnswer: vi.fn() };
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      document.getElementById("root")?.remove();
+    });
+
+    // A conversation taller than the screen, with the list's resizes in
+    // the test's hands: jsdom lays nothing out.
+    function show(scrollTop: number) {
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(changed: () => void) {
+            grow = changed;
+          }
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      );
+      const root = document.body.appendChild(
+        Object.assign(document.createElement("div"), { id: "root" }),
+      );
+      root.scrollTo = vi.fn();
+      Object.defineProperty(root, "scrollHeight", { configurable: true, value: 2000 });
+      Object.defineProperty(root, "clientHeight", { configurable: true, value: 800 });
+      render(<ChatView turns={[turn("file it", "It's waiting for you.")]} {...handlers} />, {
+        container: root,
+      });
+      root.scrollTop = scrollTop;
+      fireEvent.scroll(root);
+      vi.mocked(root.scrollTo).mockClear();
+      // A card lands at the end: taller, with no new turn.
+      Object.defineProperty(root, "scrollHeight", { configurable: true, value: 2300 });
+      return root;
+    }
+
+    it("follows a card that lands while the person is at the end", () => {
+      const root = show(1200);
+      grow();
+      expect(root.scrollTo).toHaveBeenLastCalledWith({ top: 2300 });
+    });
+
+    it("leaves the person where they are when they scrolled up to read", () => {
+      const root = show(300);
+      grow();
+      expect(root.scrollTo).not.toHaveBeenCalled();
+    });
+  });
+
   describe("a proposal", () => {
     const proposal = { sentence: 'When it is 30 minutes after sunset, say "Close the curtains".' };
     const asked = turn("remind me to close the curtains", "… Shall I save it?", { proposal });
