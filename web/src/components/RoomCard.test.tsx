@@ -359,6 +359,7 @@ function zone(): Zone {
     reachable: true,
     until: null,
     heating: false,
+    heating_power: null,
     placed_by: "paired",
   };
 }

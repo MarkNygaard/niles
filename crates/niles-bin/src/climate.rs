@@ -283,6 +283,7 @@ mod tests {
             target,
             on: target.is_some(),
             heating: false,
+            heating_power: None,
             overridden: false,
             until: None,
             reachable: true,
