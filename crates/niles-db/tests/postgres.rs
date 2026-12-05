@@ -1815,3 +1815,36 @@ async fn a_persons_schedule_and_its_runs_are_theirs() {
     assert!(!store.remove(&other, schedule.id).await.expect("remove"));
     assert!(store.remove(&person, schedule.id).await.expect("remove"));
 }
+
+#[tokio::test]
+#[ignore = "needs NILES_TEST_DATABASE_URL"]
+async fn a_persons_menu_is_theirs_replaced_whole_and_forgotten() {
+    let Some(backend) = backend() else {
+        return;
+    };
+    let menus = niles_db::PostgresPersonMenus::new(backend.pool(), "test".into());
+    let person = format!("person:menu-{}", std::process::id());
+    let other = format!("person:menu-other-{}", std::process::id());
+    assert_eq!(menus.get(&person).await.unwrap(), None);
+
+    let first = niles_db::PersonMenu {
+        avatar: vec!["settings".into(), "artifact:12".into()],
+        main: vec!["chat".into()],
+        hidden: vec!["groceries".into()],
+    };
+    menus.set(&person, &first).await.unwrap();
+    assert_eq!(menus.get(&person).await.unwrap(), Some(first.clone()));
+    assert_eq!(menus.get(&other).await.unwrap(), None);
+
+    let second = niles_db::PersonMenu {
+        avatar: vec!["settings".into()],
+        main: vec![],
+        hidden: vec![],
+    };
+    menus.set(&person, &second).await.unwrap();
+    assert_eq!(menus.get(&person).await.unwrap(), Some(second));
+
+    assert!(menus.forget(&person).await.unwrap());
+    assert!(!menus.forget(&person).await.unwrap());
+    assert_eq!(menus.get(&person).await.unwrap(), None);
+}

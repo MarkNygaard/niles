@@ -142,6 +142,8 @@ pub struct AppState {
     /// What Niles told each person, for their Notifications page.
     /// Absent without a database.
     pub notifications: Option<Arc<dyn niles_webpush::Inbox>>,
+    /// Each person's own menu. Absent without a database.
+    pub menus: Option<Arc<dyn crate::menus::Menus>>,
     /// What waits for a restart, and the way to ask for one. Absent for
     /// subcommands that serve the API without a config store;
     /// `/system/restart` says so rather than 500ing.
@@ -196,6 +198,7 @@ impl AppState {
             artifact_jobs: None,
             push: None,
             notifications: None,
+            menus: None,
             music: None,
             tado: None,
             voices: None,
@@ -360,6 +363,11 @@ impl AppState {
         notifications: Option<Arc<dyn niles_webpush::Inbox>>,
     ) -> Self {
         self.notifications = notifications;
+        self
+    }
+
+    pub fn with_menus(mut self, menus: Option<Arc<dyn crate::menus::Menus>>) -> Self {
+        self.menus = menus;
         self
     }
 

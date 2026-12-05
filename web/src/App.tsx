@@ -19,6 +19,7 @@ import { TabBar } from "@/components/TabBar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { menuLayout } from "@/lib/menu";
+import { useOwnMenu } from "@/hooks/useOwnMenu";
 import { pageRoute, pluginPages } from "@/lib/plugins";
 import { startWaiting } from "@/lib/restart";
 import type { PluginPageEntry } from "@/lib/plugins";
@@ -105,6 +106,8 @@ export function App() {
     enabled: !auth.isLoading && !refused,
     retry: false,
   });
+  // Their own menu, in place of the household's, once signed in.
+  const own = useOwnMenu(Boolean(auth.data?.signed_in_as));
   const restart = useRestartStatus(!auth.isLoading && !refused);
   const update = useUpdateStatus(!auth.isLoading && !refused);
   // A page's script is the build that served it: when another one
@@ -168,13 +171,15 @@ export function App() {
   const avatarUrl = auth.data?.avatar_url ?? undefined;
   const pages = pluginPages(plugins.data ?? []);
   const screen = screenFor(route, pages);
-  const layout = config.isPending
-    ? undefined
-    : menuLayout(
-        config.data?.effective,
-        somethingPlays(music.data, tv.data?.status?.on),
-        pages.map((p) => p.id),
-      );
+  const layout =
+    config.isPending || own.settling
+      ? undefined
+      : menuLayout(
+          config.data?.effective,
+          somethingPlays(music.data, tv.data?.status?.on),
+          pages.map((p) => p.id),
+          own.arrangement,
+        );
 
   return (
     // The bottom padding on a phone is the tab bar's height, so the last
@@ -237,6 +242,7 @@ export function App() {
           route={screen.at}
           menu={layout?.main ?? []}
           pages={pages}
+          artifacts={own.artifacts}
           settingsDot={settingsDot}
         />
         {/* Notifications are someone's own, so only with someone signed in. */}
@@ -246,6 +252,7 @@ export function App() {
           avatarUrl={avatarUrl}
           items={layout?.avatar ?? []}
           pages={pages}
+          artifacts={own.artifacts}
           theme={theme}
           onTheme={setTheme}
           settingsDot={settingsDot}

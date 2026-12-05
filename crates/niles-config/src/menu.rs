@@ -158,6 +158,57 @@ impl MenuConfig {
     }
 }
 
+/// Before an artifact's id, `"artifact:12"`: an artifact a person put
+/// on their own menu. Never in `[menu]`, which is the whole house's,
+/// while an artifact is one person's or shared with a few.
+pub const ARTIFACT_ENTRY: &str = "artifact:";
+
+/// The most entries a person's own menu holds, artifacts included. A
+/// bound on what one request can make every page load carry.
+pub const OWN_MENU_MOST: usize = 64;
+
+/// Check a person's own arrangement of the menus: the rules of
+/// `[menu]`'s lists, plus their artifacts. One entry is in one menu, so
+/// twice across both is refused too.
+pub fn validate_own(avatar: &[String], main: &[String], hidden: &[String]) -> Result<()> {
+    if avatar.len() + main.len() > OWN_MENU_MOST {
+        return Err(invalid(format!(
+            "a menu holds at most {OWN_MENU_MOST} entries"
+        )));
+    }
+    let mut seen = HashSet::new();
+    for entry in avatar.iter().chain(main) {
+        own_entry(entry)?;
+        if !seen.insert(entry) {
+            return Err(invalid(format!("{entry:?} is listed twice")));
+        }
+    }
+    for entry in hidden {
+        own_entry(entry)?;
+        if entry == "settings" {
+            return Err(invalid("Settings cannot be hidden".into()));
+        }
+    }
+    Ok(())
+}
+
+/// The artifact an `artifact:<id>` entry names.
+pub fn artifact_of(entry: &str) -> Option<i64> {
+    entry
+        .strip_prefix(ARTIFACT_ENTRY)
+        .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()))
+        .and_then(|id| id.parse().ok())
+        .filter(|id| *id > 0)
+}
+
+fn own_entry(entry: &str) -> Result<()> {
+    if artifact_of(entry).is_some() {
+        Ok(())
+    } else {
+        known(entry)
+    }
+}
+
 fn known(entry: &str) -> Result<()> {
     if MOVABLE.contains(&entry) || is_plugin_entry(entry) {
         Ok(())
@@ -329,6 +380,57 @@ hidden = [\"groceries\"]",
         let (patch, widgets) = menu(&["chat"], &[]).forget_plugin("spotprice");
         assert!(patch.is_empty());
         assert!(!widgets);
+    }
+
+    fn own(avatar: &[&str], main: &[&str], hidden: &[&str]) -> Result<()> {
+        let list = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        validate_own(&list(avatar), &list(main), &list(hidden))
+    }
+
+    #[test]
+    fn a_persons_own_menu_holds_their_artifacts() {
+        assert!(own(&["settings", "artifact:12"], &["chat"], &["groceries"]).is_ok());
+        for wrong in [
+            "artifact:",
+            "artifact:0",
+            "artifact:-3",
+            "artifact:1x",
+            "artifact:12 ",
+        ] {
+            assert!(own(&[wrong], &[], &[]).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_households_menu_holds_no_artifacts() {
+        assert!(menu(&["artifact:12"], &[]).validate().is_err());
+    }
+
+    #[test]
+    fn an_own_menu_keeps_the_households_rules() {
+        assert!(own(&[], &["home"], &[]).is_err());
+        assert!(own(&["settings"], &[], &["settings"]).is_err());
+    }
+
+    #[test]
+    fn an_own_menu_puts_an_entry_in_one_menu_only() {
+        let err = own(&["chat"], &["chat"], &[]).unwrap_err();
+        assert!(err.to_string().contains("twice"), "{err}");
+    }
+
+    #[test]
+    fn an_own_menu_is_bounded() {
+        let many: Vec<String> = (1..=OWN_MENU_MOST as i64 + 1)
+            .map(|n| format!("artifact:{n}"))
+            .collect();
+        assert!(validate_own(&many, &[], &[]).is_err());
+        assert!(validate_own(&many[1..], &[], &[]).is_ok());
+    }
+
+    #[test]
+    fn reads_the_artifact_an_entry_names() {
+        assert_eq!(artifact_of("artifact:12"), Some(12));
+        assert_eq!(artifact_of("chat"), None);
     }
 
     #[test]

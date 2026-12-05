@@ -272,6 +272,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `my-schedules` | My profile → Schedules: a person's own tasks the assistant answers on time as them, into a new conversation | [#532](https://github.com/MarkNygaard/niles/pull/532) |
 | `ui-about-niles` | About Niles in Settings: version, commit and build date; Update available lists what's new and how to update | [#516](https://github.com/MarkNygaard/niles/pull/516) |
 | `ui-api-access` | Settings → API access: the key masked, with reveal, copy, a curl example and New key, for a signed-in person only | [#405](https://github.com/MarkNygaard/niles/pull/405) |
+| `ui-own-menu` | Your own menu in Settings → Menu, in place of everyone's, with saved items added from their share menu | [#562](https://github.com/MarkNygaard/niles/pull/562) |
 | `ui-profile-sections` | My profile laid out like Settings: About you, My phone, Notifications, each add-on a page, Approvals | [#455](https://github.com/MarkNygaard/niles/pull/455) |
 | `ui-push-notifications` | My profile → Notifications: on for this device, your devices, Send a test; iPhone asks for the Home Screen app | [#432](https://github.com/MarkNygaard/niles/pull/432) |
 | `ui-restart-now` | Restart now under Kubernetes or a declared supervisor: says what a restart cuts short, waits for the new Niles, reloads | [#507](https://github.com/MarkNygaard/niles/pull/507) |
