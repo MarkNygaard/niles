@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ChatView } from "@/components/ChatView";
 import type { ChatViewProps, ShownTurn } from "@/components/ChatView";
 
@@ -376,6 +376,24 @@ describe("ChatView", () => {
     });
   });
 
+  it("folds the field to one row while it is idle and empty, and opens it on a tap", () => {
+    renderChat();
+    const group = () => field().closest("[data-slot=input-group]");
+    expect(group()).toHaveAttribute("data-collapsed");
+    fireEvent.focus(field());
+    expect(group()).not.toHaveAttribute("data-collapsed");
+    fireEvent.blur(field());
+    expect(group()).toHaveAttribute("data-collapsed");
+  });
+
+  it("keeps the field open while it holds a draft", () => {
+    renderChat();
+    fireEvent.focus(field());
+    fireEvent.change(field(), { target: { value: "turn off the lights" } });
+    fireEvent.blur(field());
+    expect(field().closest("[data-slot=input-group]")).not.toHaveAttribute("data-collapsed");
+  });
+
   it("gives the tab bar back when it unmounts mid-typing", () => {
     const { unmount } = render(
       <ChatView turns={[]} onSend={vi.fn()} onNew={vi.fn()} onOpenPanel={vi.fn()} onAnswer={vi.fn()} />,
@@ -437,6 +455,48 @@ describe("ChatView", () => {
       expect(onSend).not.toHaveBeenCalled();
       // And the phone stops showing the microphone as in use.
       expect(track.stop).toHaveBeenCalled();
+    });
+
+    /** A phone-wide screen, where the field folds to one row. */
+    function onAPhone() {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(max-width: 639.98px)",
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+    }
+
+    it("says to type or hold on a phone, and to chat once tapped", () => {
+      withMicrophone();
+      onAPhone();
+      renderChat({ onDictate: vi.fn() });
+      expect(field()).toHaveAttribute("placeholder", "Type or hold to talk");
+      fireEvent.click(screen.getByTestId("hold-to-talk"));
+      expect(field()).toHaveFocus();
+      expect(field()).toHaveAttribute("placeholder", "Chat with Niles");
+      expect(screen.queryByTestId("hold-to-talk")).toBeNull();
+    });
+
+    it("records while the field is held and puts what was said in it", async () => {
+      withMicrophone();
+      onAPhone();
+      renderChat({ onDictate: vi.fn().mockResolvedValue("dim the kitchen") });
+      const cover = screen.getByTestId("hold-to-talk");
+      fireEvent.pointerDown(cover);
+      await waitFor(() => expect(field()).toHaveAttribute("placeholder", "Listening…"));
+      // Still one row under the finger.
+      expect(screen.getByTestId("hold-to-talk")).toBe(cover);
+      fireEvent.pointerUp(cover);
+      expect(await screen.findByDisplayValue("dim the kitchen")).toBeInTheDocument();
+      expect(field()).not.toHaveFocus();
+    });
+
+    it("keeps a computer's field as it was, with nothing to hold", () => {
+      withMicrophone();
+      renderChat({ onDictate: vi.fn() });
+      expect(field()).toHaveAttribute("placeholder", "Chat with Niles");
+      expect(screen.queryByTestId("hold-to-talk")).toBeNull();
     });
 
     it("says why when the transcriber fails", async () => {

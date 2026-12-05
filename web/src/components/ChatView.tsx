@@ -27,6 +27,8 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { dictationSupported, useDictation } from "@/hooks/useDictation";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useMorph } from "@/hooks/useMorph";
 import { ACCEPT, accept, filesFrom, isImage, readable } from "@/lib/attachments";
 import type { AssistantId, Attachment, Decision, LiveView, Turn } from "@/lib/api";
 import { chatAttachmentUrl } from "@/lib/api";
@@ -105,6 +107,10 @@ export interface ChatViewProps {
     conversation: a few lines, so a small nudge doesn't stop the follow. */
 const FOLLOW_WITHIN = 80;
 
+/** How long a press on the one-row field lasts before it is a hold that
+    records, rather than a tap that types. iOS's own long press is 500. */
+const HOLD_MS = 350;
+
 /**
  * One conversation with Niles, spoken to a satellite or typed here, and
  * the field to carry it on.
@@ -181,7 +187,38 @@ export function ChatView({
     }
   });
   const canDictate = Boolean(onDictate) && dictationSupported();
+  const [focused, setFocused] = useState(false);
+  // Held down, the one-row field records until let go. It stays one row
+  // meanwhile: the press is on it, and the layout changing under the
+  // finger would lose it.
+  const [holding, setHolding] = useState(false);
+  const collapsed =
+    !focused &&
+    !draft &&
+    files.length === 0 &&
+    (holding || (!dictation.recording && !transcribing));
+  // The classes fold it below sm by themselves; this is for what
+  // behaves differently there, the placeholder and holding to talk.
+  const phone = useMediaQuery("(max-width: 639.98px)");
+  const oneRow = collapsed && phone;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const press = useRef<{ down: boolean; held: boolean; timer?: number }>({
+    down: false,
+    held: false,
+  });
+  useEffect(() => () => window.clearTimeout(press.current.timer), []);
+  const letGo = () => {
+    press.current.down = false;
+    window.clearTimeout(press.current.timer);
+    if (press.current.held) {
+      setHolding(false);
+      dictation.stop();
+    }
+  };
   const composer = useRef<HTMLFormElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Below sm, where the box folds to one row.
+  useMorph(box, collapsed ? "row" : "rows", "(max-width: 639.98px)");
   const busy = pending !== undefined;
   // What the pinned composer covers, so the last message can scroll
   // clear of it. Measured, because the field grows with what is typed.
@@ -366,7 +403,7 @@ export function ChatView({
             "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
           )}
         >
-          <NilesAvatar className="size-22 sm:size-12" />
+          <NilesAvatar className="size-18 sm:size-12" />
         </button>
         {(turns.length > 0 || busy) && (
           <Button
@@ -579,27 +616,38 @@ export function ChatView({
               e.target.value = "";
             }}
           />
-          {/* One box: the text on top, starting two lines tall so the
-              placeholder has a line of its own, and the buttons on a
-              row along its bottom. */}
+          {/* One box: the text on top and the buttons on a row along its
+              bottom. On a phone, while the field is idle and empty, it is
+              a single row instead: paperclip, text, microphone. Only
+              classes change between the two, so the field keeps its focus
+              and caret. */}
           <InputGroup
+            ref={box}
+            data-collapsed={collapsed || undefined}
             className={cn(
               "bg-background rounded-3xl",
               // No focus ring: the caret is enough to show where typing goes.
               "has-[[data-slot=input-group-control]:focus-visible]:border-input has-[[data-slot=input-group-control]:focus-visible]:ring-0",
+              // Important, to beat the group's own flex-col for a bottom row.
+              collapsed && "max-sm:flex-row!",
             )}
           >
             <InputGroupTextarea
+              ref={field}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onFocus={() => {
+                setFocused(true);
                 document.documentElement.dataset.typing = "";
                 // Start from the newest message, so the end of the
                 // conversation is what the keyboard's lift keeps in view.
                 const root = document.getElementById("root");
                 root?.scrollTo?.({ top: root.scrollHeight });
               }}
-              onBlur={() => delete document.documentElement.dataset.typing}
+              onBlur={() => {
+                setFocused(false);
+                delete document.documentElement.dataset.typing;
+              }}
               onPaste={(e) => {
                 // Only when there are files: a plain text paste must keep
                 // working.
@@ -616,20 +664,70 @@ export function ChatView({
                   send(draft);
                 }
               }}
-              rows={2}
+              rows={1}
               placeholder={
                 dictation.recording
                   ? "Listening…"
                   : transcribing
                     ? "Writing it down…"
-                    : "Message Niles"
+                    : oneRow && canDictate
+                      ? "Type or hold to talk"
+                      : "Chat with Niles"
               }
               aria-label="Message Niles"
               // The messages' size, and never under 16px in a hand:
-              // smaller, iOS zooms in when the field is tapped.
-              className="max-h-40 px-3 pt-3 text-[17px] sm:text-[15px] md:text-[15px]"
+              // smaller, iOS zooms in when the field is tapped. One line
+              // tall on a phone, where the screen is short, and growing
+              // with what is typed; two on a computer.
+              className={cn(
+                "max-h-40 min-h-0 px-3 pt-3 text-[17px] sm:min-h-16 sm:text-[15px] md:text-[15px]",
+                collapsed && "max-sm:px-1 max-sm:pt-2",
+              )}
             />
-            <InputGroupAddon align="block-end" className="justify-between">
+            {/* Over the one-row field on a phone, to tell a tap from a
+                hold, which the field itself can't: a hold on a text field
+                selects, and a tap focuses it before anything can choose.
+                A tap focuses it from here, inside the tap, so the
+                keyboard still comes up; a hold of HOLD_MS records until
+                the finger lifts. Hidden from a screen reader, which goes
+                to the field itself. */}
+            {oneRow && (
+              <button
+                type="button"
+                aria-hidden
+                tabIndex={-1}
+                data-testid="hold-to-talk"
+                className="absolute inset-0 cursor-text touch-none rounded-3xl select-none [-webkit-touch-callout:none]"
+                onContextMenu={(e) => e.preventDefault()}
+                onPointerDown={(e) => {
+                  press.current = { down: true, held: false };
+                  if (!canDictate || e.button !== 0) return;
+                  e.currentTarget.setPointerCapture?.(e.pointerId);
+                  press.current.timer = window.setTimeout(async () => {
+                    press.current.held = true;
+                    setHolding(true);
+                    navigator.vibrate?.(15);
+                    await dictation.start();
+                    // Let go while the microphone was still being asked for.
+                    if (!press.current.down) {
+                      setHolding(false);
+                      dictation.stop();
+                    }
+                  }, HOLD_MS);
+                }}
+                onPointerUp={letGo}
+                onPointerCancel={letGo}
+                onClick={() => {
+                  if (!press.current.held) field.current?.focus();
+                }}
+              />
+            )}
+            {/* Collapsed, the row dissolves so its buttons sit beside the
+                text in the box's own row. */}
+            <InputGroupAddon
+              align="block-end"
+              className={cn("justify-between", collapsed && "max-sm:contents")}
+            >
               {/* On iOS this offers Photo Library, Take Photo and Choose
                   File; the camera and the library come free with the
                   image types in its accept list. */}
@@ -638,7 +736,12 @@ export function ChatView({
                 aria-label="Attach a file"
                 onClick={() => picker.current?.click()}
                 onMouseDown={(e) => e.preventDefault()}
-                className="rounded-full"
+                className={cn(
+                  "rounded-full",
+                  collapsed && "max-sm:order-first max-sm:ml-2",
+                  // Above the hold-to-talk cover.
+                  oneRow && "relative z-10",
+                )}
               >
                 <Paperclip />
               </InputGroupButton>
@@ -652,7 +755,7 @@ export function ChatView({
                   aria-label="Stop dictating"
                   onClick={dictation.stop}
                   onMouseDown={(e) => e.preventDefault()}
-                  className="rounded-full"
+                  className={cn("rounded-full", collapsed && "max-sm:mr-2", oneRow && "relative z-10")}
                 >
                   <Square className="fill-current" />
                 </InputGroupButton>
@@ -664,7 +767,7 @@ export function ChatView({
                   onClick={dictation.start}
                   onMouseDown={(e) => e.preventDefault()}
                   disabled={transcribing}
-                  className="rounded-full"
+                  className={cn("rounded-full", collapsed && "max-sm:mr-2", oneRow && "relative z-10")}
                 >
                   {transcribing ? <LoaderCircle className="animate-spin" /> : <Mic />}
                 </InputGroupButton>
@@ -679,7 +782,7 @@ export function ChatView({
                   // tap that blurred the field first would drop the composer
                   // out from under the finger.
                   onMouseDown={(e) => e.preventDefault()}
-                  className="rounded-full"
+                  className={cn("rounded-full", collapsed && "max-sm:mr-2", oneRow && "relative z-10")}
                 >
                   <ArrowUp />
                 </InputGroupButton>
