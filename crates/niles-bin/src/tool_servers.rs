@@ -217,6 +217,7 @@ impl ToolServers {
                 let adapter = Arc::new(RemoteToolAdapter {
                     client: client.clone(),
                     name: tool.name.clone(),
+                    effect: effect_of(tool, &descriptor),
                     descriptor,
                 }) as Arc<dyn Tool>;
                 if cfg.mode(&tool.name) == ToolMode::Ask {
@@ -303,12 +304,34 @@ struct RemoteToolAdapter {
     /// The server's own name, which is what `tools/call` takes.
     name: String,
     descriptor: ToolDescriptor,
+    effect: niles_tools::Effect,
+}
+
+/// What a remote tool does: what its server says when it says it only
+/// reads, otherwise its words.
+fn effect_of(tool: &RemoteTool, descriptor: &ToolDescriptor) -> niles_tools::Effect {
+    if tool.read_only {
+        niles_tools::Effect::Reads
+    } else {
+        niles_tools::effect::by_its_words(
+            &descriptor.name,
+            &format!(
+                "{} {}",
+                tool.title.as_deref().unwrap_or(""),
+                descriptor.description
+            ),
+        )
+    }
 }
 
 #[async_trait]
 impl Tool for RemoteToolAdapter {
     fn descriptor(&self) -> ToolDescriptor {
         self.descriptor.clone()
+    }
+
+    fn effect(&self) -> niles_tools::Effect {
+        self.effect
     }
 
     async fn execute(&self, args: Value) -> niles_tools::Result<Value> {
@@ -611,6 +634,30 @@ mod tests {
         assert!(describe("linear", &tool("get_issue")).is_some());
         assert!(describe("linear", &tool("get issue")).is_none());
         assert!(describe("linear", &tool(&"x".repeat(60))).is_none());
+    }
+
+    #[test]
+    fn a_remote_tools_effect_comes_from_its_hints_and_words() {
+        let tool = |name: &str, title: Option<&str>, read_only: bool| RemoteTool {
+            name: name.into(),
+            title: title.map(String::from),
+            description: "x".into(),
+            input_schema: json!({ "type": "object" }),
+            read_only,
+            destructive: false,
+        };
+        let reading = tool("get_issue", None, true);
+        let descriptor = describe("linear", &reading).unwrap();
+        assert_eq!(effect_of(&reading, &descriptor), niles_tools::Effect::Reads);
+        let unlocking = tool("unlock", Some("Unlock the front door"), false);
+        let descriptor = describe("yale", &unlocking).unwrap();
+        assert_eq!(
+            effect_of(&unlocking, &descriptor),
+            niles_tools::Effect::HardToUndo
+        );
+        let acting = tool("set_temperature", None, false);
+        let descriptor = describe("tado", &acting).unwrap();
+        assert_eq!(effect_of(&acting, &descriptor), niles_tools::Effect::Acts);
     }
 
     #[test]

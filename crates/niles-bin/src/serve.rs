@@ -457,6 +457,7 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         args.dry_run,
     );
     niles_tools::register_timer_tools(&mut tools, timers.clone());
+    tools.register(Box::new(crate::timers::SetTimer::new(timers.clone())));
     tools.register(Box::new(niles_tools::ApplyScene::new(
         scenes.clone(),
         publisher.clone(),
@@ -747,11 +748,15 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     // Started whether or not an assistant is switched on: the switch is
     // in the app and read per message, and a port bound only at startup
     // would leave turning it on waiting for a restart.
+    // The fast model, the dispatch and the MCP server share one store of
+    // what waits for a yes.
+    let follow_ups: Arc<crate::follow_up::FollowUps> = Arc::default();
     let assistant = match assistant::Assistant::start(
         tools.clone(),
         assistant_only,
         secret_store.clone(),
         search.clone(),
+        follow_ups.clone(),
     )
     .await
     {
@@ -1073,7 +1078,7 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         tado: tado.clone(),
         courtesy: Arc::new(courtesy::Courtesy::default()),
         assistant: assistant.clone(),
-        follow_ups: Arc::default(),
+        follow_ups,
         automations: automations.clone().map(|store| (store, proposals.clone())),
         approvals: approvals.clone(),
         logins: login_cards,

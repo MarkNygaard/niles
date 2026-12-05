@@ -27,6 +27,7 @@ mod claude_code;
 mod cli;
 mod climate;
 mod commands;
+mod confidence;
 mod conversation;
 mod courtesy;
 mod dispatch;

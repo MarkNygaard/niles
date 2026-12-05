@@ -10,6 +10,7 @@ pub mod automations;
 pub mod builtin;
 pub mod config;
 pub mod datetime;
+pub mod effect;
 pub mod error;
 pub mod escalate;
 pub mod groceries;
@@ -35,6 +36,7 @@ pub use builtin::{
 };
 pub use config::{GetConfig, ResetConfig, UndoConfigChange, UpdateConfig, register_config_tools};
 pub use datetime::{CurrentDatetimeTool, register_datetime_tool};
+pub use effect::Effect;
 pub use error::{Error, Result};
 pub use escalate::{EscalateToTier2Tool, register_escalate_tool};
 pub use groceries::{

@@ -63,6 +63,8 @@ pub(crate) async fn run_tool_calling_chat_with_messages(
     max_iterations: usize,
     exclude_tool: Option<&str>,
     hand_off: &[&str],
+    // On a spoken turn, where calls the model is not sure of are held.
+    asking: Option<&crate::confidence::Asking<'_>>,
 ) -> anyhow::Result<(LoopOutcome, Vec<review::ToolTrace>)> {
     // Only the tools this request could plausibly use. Every schema
     // goes on the wire on every iteration, and with thirty-odd
@@ -82,6 +84,9 @@ pub(crate) async fn run_tool_calling_chat_with_messages(
     let mut llm_tools = registry.llm_tools_for(transcript);
     if let Some(name) = exclude_tool {
         llm_tools.retain(|t| t.name != name);
+    }
+    if let Some(asking) = asking {
+        asking.offer(&mut llm_tools, registry);
     }
     tracing::debug!(
         "sending {} of {} tools for {transcript:?}",
@@ -154,6 +159,9 @@ pub(crate) async fn run_tool_calling_chat_with_messages(
             return Ok((LoopOutcome::EscalateRequested { reason, messages }, trace));
         }
 
+        // Judged once per response, so a sure call and an unsure call in
+        // the same response are judged on their own.
+        let before = asking.map(crate::confidence::Asking::before);
         for call in &resp.tool_calls {
             let arg_keys: Vec<&str> = call
                 .arguments
@@ -175,9 +183,10 @@ pub(crate) async fn run_tool_calling_chat_with_messages(
             let result = if call.name == niles_tools::escalate::ESCALATE_TOOL_NAME {
                 call.arguments.clone()
             } else {
-                match registry.execute(call).await {
-                    Ok(v) => v,
-                    Err(e) => json!({ "error": format!("{e}") }),
+                match asking.zip(before).map(|(a, b)| a.gate(call, registry, b)) {
+                    Some(crate::confidence::Gate::Held(note)) => note,
+                    Some(crate::confidence::Gate::Run(stripped)) => run(registry, &stripped).await,
+                    None => run(registry, call).await,
                 }
             };
             // A page a person browses is theirs; /logs is read by
@@ -221,6 +230,15 @@ pub(crate) async fn run_tool_calling_chat_with_messages(
         _ => Err(anyhow::anyhow!(
             "chat tool-calling loop exhausted after {max_iterations} iterations without a final text answer"
         )),
+    }
+}
+
+/// Run one call through the registry, its error as the JSON the model
+/// reads.
+async fn run(registry: &ToolRegistry, call: &niles_llm::ToolCall) -> serde_json::Value {
+    match registry.execute(call).await {
+        Ok(v) => v,
+        Err(e) => json!({ "error": format!("{e}") }),
     }
 }
 
@@ -285,7 +303,8 @@ pub(crate) async fn run_tool_calling_chat(
     messages.push(Message::User {
         content: prompt.to_string(),
     });
-    run_tool_calling_chat_with_messages(client, registry, messages, max_iterations, None, &[]).await
+    run_tool_calling_chat_with_messages(client, registry, messages, max_iterations, None, &[], None)
+        .await
 }
 
 #[cfg(test)]
@@ -493,6 +512,7 @@ mod chat_loop_tests {
             5,
             None,
             AUTOMATION_CHANGES,
+            None,
         )
         .await
         .unwrap();
@@ -730,6 +750,7 @@ mod chat_loop_tests {
             5,
             Some(niles_tools::escalate::ESCALATE_TOOL_NAME),
             &[],
+            None,
         )
         .await
         .unwrap();
@@ -739,6 +760,294 @@ mod chat_loop_tests {
         let tools = reqs[0].tools.as_ref().unwrap();
         assert_eq!(tools.len(), 1);
         assert_eq!(tools[0].name, "stub");
+    }
+
+    struct RecordingStub {
+        name: String,
+        effect: niles_tools::Effect,
+        ran: std::sync::Arc<parking_lot::Mutex<Vec<Value>>>,
+    }
+
+    impl RecordingStub {
+        fn new(
+            name: &str,
+            effect: niles_tools::Effect,
+        ) -> (Self, std::sync::Arc<parking_lot::Mutex<Vec<Value>>>) {
+            let ran = std::sync::Arc::new(parking_lot::Mutex::new(Vec::new()));
+            (
+                Self {
+                    name: name.into(),
+                    effect,
+                    ran: ran.clone(),
+                },
+                ran,
+            )
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Tool for RecordingStub {
+        fn descriptor(&self) -> ToolDescriptor {
+            ToolDescriptor {
+                name: self.name.clone(),
+                description: "stub".into(),
+                parameters: json!({"type":"object","properties":{},"required":[]}),
+            }
+        }
+        async fn execute(&self, args: Value) -> niles_tools::Result<Value> {
+            self.ran.lock().push(args);
+            Ok(json!({"ok": true}))
+        }
+        fn effect(&self) -> niles_tools::Effect {
+            self.effect
+        }
+    }
+
+    fn spoken_peer() -> std::net::SocketAddr {
+        "192.168.69.188:51833".parse().unwrap()
+    }
+
+    fn tool_call(id: &str, name: &str, arguments: Value) -> ChatResponse {
+        ChatResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: id.into(),
+                name: name.into(),
+                arguments,
+            }],
+            finish_reason: FinishReason::ToolCalls,
+        }
+    }
+
+    fn says(text: &str) -> ChatResponse {
+        ChatResponse {
+            content: Some(text.into()),
+            tool_calls: vec![],
+            finish_reason: FinishReason::Stop,
+        }
+    }
+
+    #[tokio::test]
+    async fn this_mornings_sentence_sets_a_ten_minute_timer() {
+        let peer = spoken_peer();
+        let timers = std::sync::Arc::new(niles_scheduler::TimerStore::new());
+        let follow_ups = crate::follow_up::FollowUps::default();
+        let mut registry = ToolRegistry::new();
+        registry.register(Box::new(crate::timers::SetTimer::new(timers.clone())));
+        let fake = FakeChat::new(vec![
+            tool_call(
+                "t",
+                "set_timer",
+                json!({"duration_seconds": 600, "how_sure": "sure"}),
+            ),
+            says("Timer set for ten minutes."),
+        ]);
+        let asking = crate::confidence::Asking::new(
+            &follow_ups,
+            peer,
+            Some("mark".into()),
+            std::time::Instant::now(),
+        );
+        let asker = crate::approvals::Asker {
+            satellite: Some(peer),
+            slug: Some("mark".into()),
+            person: "person:mark".into(),
+            conversation: None,
+            in_chat: false,
+        };
+        let messages = vec![Message::User {
+            content: "set a timer for ten minutes. Niles, yeah, start the setting".into(),
+        }];
+        let (outcome, _trace) = crate::approvals::ASKER
+            .scope(
+                asker,
+                run_tool_calling_chat_with_messages(
+                    &fake,
+                    &registry,
+                    messages,
+                    5,
+                    None,
+                    &[],
+                    Some(&asking),
+                ),
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(&outcome, LoopOutcome::Done(s) if s == "Timer set for ten minutes."),
+            "{outcome:?}"
+        );
+        let listed = timers.list();
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].is_pending());
+        assert_eq!(listed[0].duration, std::time::Duration::from_secs(600));
+        assert_eq!(listed[0].origin, peer);
+        let requests = fake.captured_requests();
+        let set_timer = requests[0]
+            .tools
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|t| t.name == "set_timer")
+            .expect("set_timer is offered");
+        assert!(
+            set_timer.parameters["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("how_sure"))
+        );
+        let since = std::time::Instant::now() - std::time::Duration::from_secs(60);
+        assert!(
+            !follow_ups.held_since(peer, since),
+            "sure ran, nothing held"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_guess_is_asked_about_and_yes_carries_it_out() {
+        let peer = spoken_peer();
+        let timers = niles_scheduler::TimerStore::new();
+        let follow_ups = crate::follow_up::FollowUps::default();
+        let (stub, ran) = RecordingStub::new("acts", niles_tools::Effect::Acts);
+        let mut registry = ToolRegistry::new();
+        registry.register(Box::new(stub));
+        let fake = FakeChat::new(vec![
+            tool_call("g", "acts", json!({"x": 1, "how_sure": "guessing"})),
+            says("Did you want that?"),
+        ]);
+        let asking = crate::confidence::Asking::new(
+            &follow_ups,
+            peer,
+            Some("mark".into()),
+            std::time::Instant::now(),
+        );
+        let messages = vec![Message::User {
+            content: "do the thing".into(),
+        }];
+        let (outcome, trace) = run_tool_calling_chat_with_messages(
+            &fake,
+            &registry,
+            messages,
+            5,
+            None,
+            &[],
+            Some(&asking),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(&outcome, LoopOutcome::Done(s) if s == "Did you want that?"));
+        assert!(ran.lock().is_empty(), "the stub did not run");
+        assert_eq!(trace.len(), 1);
+        assert_eq!(trace[0].result["waiting_for_yes"], true);
+        let reply =
+            crate::confidence::answered(&follow_ups, &timers, peer, "yes", Some("mark")).await;
+        assert_eq!(reply, Some("Done.".into()));
+        assert_eq!(*ran.lock(), vec![json!({"x": 1})]);
+    }
+
+    #[tokio::test]
+    async fn unlocking_a_door_through_the_model_always_asks_first() {
+        let peer = spoken_peer();
+        let follow_ups = crate::follow_up::FollowUps::default();
+        let (stub, ran) = RecordingStub::new("unlock_door", niles_tools::Effect::HardToUndo);
+        let mut registry = ToolRegistry::new();
+        registry.register(Box::new(stub));
+        let fake = FakeChat::new(vec![
+            tool_call("u", "unlock_door", json!({"how_sure": "sure"})),
+            says("Shall I unlock the front door?"),
+        ]);
+        let asking = crate::confidence::Asking::new(
+            &follow_ups,
+            peer,
+            Some("mark".into()),
+            std::time::Instant::now(),
+        );
+        let messages = vec![Message::User {
+            content: "unlock the front door".into(),
+        }];
+        let (outcome, trace) = run_tool_calling_chat_with_messages(
+            &fake,
+            &registry,
+            messages,
+            5,
+            None,
+            &[],
+            Some(&asking),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(&outcome, LoopOutcome::Done(s) if s == "Shall I unlock the front door?"));
+        assert!(ran.lock().is_empty(), "sure does not open a lock");
+        assert_eq!(trace[0].result["waiting_for_yes"], true);
+    }
+
+    #[tokio::test]
+    async fn a_typed_turn_runs_as_before() {
+        let (stub, ran) = RecordingStub::new("acts", niles_tools::Effect::Acts);
+        let mut registry = ToolRegistry::new();
+        registry.register(Box::new(stub));
+        let fake = FakeChat::new(vec![tool_call("t", "acts", json!({"x": 1})), says("done")]);
+        let messages = vec![Message::User {
+            content: "do the thing".into(),
+        }];
+        let (outcome, _trace) =
+            run_tool_calling_chat_with_messages(&fake, &registry, messages, 5, None, &[], None)
+                .await
+                .unwrap();
+        assert!(matches!(&outcome, LoopOutcome::Done(s) if s == "done"));
+        let requests = fake.captured_requests();
+        let acts = requests[0]
+            .tools
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|t| t.name == "acts")
+            .unwrap();
+        assert!(
+            acts.parameters["properties"].get("how_sure").is_none(),
+            "a typed turn carries no how_sure"
+        );
+        assert_eq!(*ran.lock(), vec![json!({"x": 1})]);
+    }
+
+    #[tokio::test]
+    async fn a_second_try_after_a_hold_is_held_too() {
+        let peer = spoken_peer();
+        let follow_ups = crate::follow_up::FollowUps::default();
+        let (stub, ran) = RecordingStub::new("acts", niles_tools::Effect::Acts);
+        let mut registry = ToolRegistry::new();
+        registry.register(Box::new(stub));
+        let fake = FakeChat::new(vec![
+            tool_call("a", "acts", json!({"x": 1, "how_sure": "guessing"})),
+            tool_call("b", "acts", json!({"x": 1, "how_sure": "sure"})),
+            says("Did you want that?"),
+        ]);
+        let asking = crate::confidence::Asking::new(
+            &follow_ups,
+            peer,
+            Some("mark".into()),
+            std::time::Instant::now(),
+        );
+        let messages = vec![Message::User {
+            content: "do the thing".into(),
+        }];
+        let (outcome, trace) = run_tool_calling_chat_with_messages(
+            &fake,
+            &registry,
+            messages,
+            5,
+            None,
+            &[],
+            Some(&asking),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(&outcome, LoopOutcome::Done(s) if s == "Did you want that?"));
+        assert!(ran.lock().is_empty(), "the model never overrides a hold");
+        assert_eq!(trace.len(), 2);
+        assert_eq!(trace[1].result["waiting_for_yes"], true);
+        let held = follow_ups.take_held(peer, Some("mark")).expect("held");
+        assert_eq!(held.calls.len(), 1, "the retry is the same call, held once");
     }
 }
 

@@ -34,4 +34,11 @@ pub trait Tool: Send + Sync {
     fn offered(&self) -> bool {
         true
     }
+
+    /// What a call does to the house, which on a spoken turn decides whether the model says how
+    /// sure it is and whether Niles asks first. Built-ins are known by name (`crate::effect`); a
+    /// tool Niles did not write, or one that holds itself for a yes, says so by overriding this.
+    fn effect(&self) -> crate::effect::Effect {
+        crate::effect::of_builtin(&self.descriptor().name)
+    }
 }

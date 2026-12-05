@@ -968,6 +968,12 @@ impl Tool for AskFirst {
         self.inner.offered()
     }
 
+    // It holds itself for the person's yes, so it is never asked about
+    // twice.
+    fn effect(&self) -> niles_tools::Effect {
+        niles_tools::Effect::AsksFirst
+    }
+
     async fn execute(&self, args: Value) -> niles_tools::Result<Value> {
         let name = self.inner.descriptor().name;
         let Some(asker) = asker() else {
@@ -1128,6 +1134,15 @@ mod tests {
             approvals.clone(),
             card(),
         )
+    }
+
+    #[test]
+    fn an_ask_first_tool_is_not_asked_about_twice() {
+        let approvals = Arc::new(Approvals::default());
+        assert_eq!(
+            ask_first(&approvals).effect(),
+            niles_tools::Effect::AsksFirst
+        );
     }
 
     fn logged() -> (Arc<Approvals>, Arc<Kept>, EventBus) {

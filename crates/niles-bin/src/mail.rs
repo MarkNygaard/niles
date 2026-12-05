@@ -235,6 +235,11 @@ impl Tool for SendMail {
         }
     }
 
+    // Every mail waits on its card, so it is never asked about twice.
+    fn effect(&self) -> niles_tools::Effect {
+        niles_tools::Effect::AsksFirst
+    }
+
     async fn execute(&self, args: Value) -> Result<Value> {
         const TOOL: &str = "send_mail";
         let m = &self.0;
@@ -452,6 +457,12 @@ mod tests {
             }),
             approvals,
         )
+    }
+
+    #[tokio::test]
+    async fn a_mail_is_never_asked_about_twice() {
+        let (mail, _approvals) = tools(None).await;
+        assert_eq!(SendMail(mail).effect(), niles_tools::Effect::AsksFirst);
     }
 
     fn asker(satellite: Option<std::net::SocketAddr>) -> approvals::Asker {
