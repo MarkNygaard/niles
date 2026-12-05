@@ -27,6 +27,7 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { dictationSupported, useDictation } from "@/hooks/useDictation";
+import { useMorph } from "@/hooks/useMorph";
 import { ACCEPT, accept, filesFrom, isImage, readable } from "@/lib/attachments";
 import type { AssistantId, Attachment, Decision, LiveView, Turn } from "@/lib/api";
 import { chatAttachmentUrl } from "@/lib/api";
@@ -185,6 +186,9 @@ export function ChatView({
   const collapsed =
     !focused && !draft && files.length === 0 && !dictation.recording && !transcribing;
   const composer = useRef<HTMLFormElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Below sm, where the box folds to one row.
+  useMorph(box, collapsed ? "row" : "rows", "(max-width: 639.98px)");
   const busy = pending !== undefined;
   // What the pinned composer covers, so the last message can scroll
   // clear of it. Measured, because the field grows with what is typed.
@@ -575,6 +579,7 @@ export function ChatView({
               classes change between the two, so the field keeps its focus
               and caret. */}
           <InputGroup
+            ref={box}
             data-collapsed={collapsed || undefined}
             className={cn(
               "bg-background rounded-3xl",
