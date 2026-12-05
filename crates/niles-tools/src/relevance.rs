@@ -127,7 +127,12 @@ const GROUPS: &[Group] = &[
             "remind",
             "reminder",
         ],
-        tools: &["cancel_timer", "get_timer_remaining", "list_timers"],
+        tools: &[
+            "cancel_timer",
+            "get_timer_remaining",
+            "list_timers",
+            "set_timer",
+        ],
     },
     Group {
         keywords: &[
@@ -645,6 +650,14 @@ mod tests {
         let names = relevant_tool_names("set a timer and tell me the weather").expect("matched");
         assert!(names.contains(&"list_timers"));
         assert!(names.contains(&"get_weather"));
+    }
+
+    #[test]
+    fn a_garbled_timer_request_still_gets_the_timer_tools() {
+        let names =
+            relevant_tool_names("set a timer for ten minutes. Niles, yeah, start the setting")
+                .expect("matched");
+        assert!(names.contains(&"set_timer"));
     }
 
     #[test]

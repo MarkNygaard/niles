@@ -1206,3 +1206,30 @@ id = "browsing-popups-and-choices"
 category = "llm.tools"
 summary = "Niles closes cookie and newsletter popups itself and picks a size or colour with no card; the live view can be enlarged"
 since_pr = 539
+
+[[feature]]
+id = "vault-redesign"
+category = "ui.settings"
+summary = "Vault lists logins with site icons beside each one's detail and activity by day; authenticator QR codes scan in"
+since_pr = 541
+
+[[feature]]
+id = "voice-acts-when-sure"
+category = "voice.general"
+summary = "By voice, the model acts when it is sure and asks first when it isn't; a yes runs exactly what it asked about"
+phrasings = ["yes", "no", "go ahead"]
+since_pr = 545
+
+[[feature]]
+id = "voice-hard-to-undo-asks"
+category = "voice.general"
+summary = "By voice, a lock, an alarm or anything that unlocks or disarms is always asked about first, however sure the model is"
+phrasings = ["unlock the front door", "disarm the alarm"]
+since_pr = 545
+
+[[feature]]
+id = "tool-set-timer"
+category = "llm.tools"
+summary = "The model sets a timer the fixed phrasing missed, ringing on the satellite it was asked at"
+phrasings = ["set a timer for ten minutes, yeah, start the setting"]
+since_pr = 545

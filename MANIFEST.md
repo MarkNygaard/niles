@@ -76,6 +76,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `tool-light-control` | Turn lights on or off and set brightness or color temperature | [#3](https://github.com/MarkNygaard/niles/pull/3) |
 | `tool-look-up-capability` | Retrieve a capability reference document by name for the LLM context | [#84](https://github.com/MarkNygaard/niles/pull/84) |
 | `tool-scene-control` | Apply a saved scene however it was asked for, through the model's apply_scene tool | [#517](https://github.com/MarkNygaard/niles/pull/517) |
+| `tool-set-timer` | The model sets a timer the fixed phrasing missed, ringing on the satellite it was asked at | [#545](https://github.com/MarkNygaard/niles/pull/545) |
 | `tool-sonos-transport` | Control Sonos speaker transport state via the speakers subsystem | [#65](https://github.com/MarkNygaard/niles/pull/65) |
 | `tool-timer` | Set, cancel, and list timers via structured tool calls | [#3](https://github.com/MarkNygaard/niles/pull/3) |
 | `tool-tv-volume` | tv_volume sets, steps, mutes or unmutes the TV's own speakers; music_volume turns the TV in a room with no Sonos | [#403](https://github.com/MarkNygaard/niles/pull/403) |
@@ -102,6 +103,10 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 
 - turn on the movie scene
 - movie time, please
+
+### `tool-set-timer` — example phrasings
+
+- set a timer for ten minutes, yeah, start the setting
 
 ## runtime
 
@@ -270,6 +275,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `ui-update-dot` | While a newer Niles is published, Settings and its About Niles entry carry a dot | [#516](https://github.com/MarkNygaard/niles/pull/516) |
 | `ui-voice-roles` | Picking a hearing or thinking provider sets it up: its API key sits beside it, and one save declares it | [#394](https://github.com/MarkNygaard/niles/pull/394) |
 | `vault-activity` | Vault shows what each saved login was used for: sign-ins, codes and changes, with the site and the conversation | [#528](https://github.com/MarkNygaard/niles/pull/528) |
+| `vault-redesign` | Vault lists logins with site icons beside each one's detail and activity by day; authenticator QR codes scan in | [#541](https://github.com/MarkNygaard/niles/pull/541) |
 
 ### `my-mcp-servers` — example phrasings
 
@@ -286,6 +292,8 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | Feature | Summary | Since |
 | --- | --- | --- |
 | `tier-two-escalation` | Escalate a voice request to the Tier 2 LLM when Tier 0/1 cannot answer | [#87](https://github.com/MarkNygaard/niles/pull/87) |
+| `voice-acts-when-sure` | By voice, the model acts when it is sure and asks first when it isn't; a yes runs exactly what it asked about | [#545](https://github.com/MarkNygaard/niles/pull/545) |
+| `voice-hard-to-undo-asks` | By voice, a lock, an alarm or anything that unlocks or disarms is always asked about first, however sure the model is | [#545](https://github.com/MarkNygaard/niles/pull/545) |
 | `light-all-brightness` | Set brightness for every light in a room simultaneously | [#25](https://github.com/MarkNygaard/niles/pull/25) |
 | `light-all-on-off` | Turn all lights in a room on or off at once | [#3](https://github.com/MarkNygaard/niles/pull/3) |
 | `light-all-temp` | Set color temperature for every light in a room simultaneously | [#72](https://github.com/MarkNygaard/niles/pull/72) |
@@ -328,6 +336,17 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 
 - ask the smart assistant
 - escalate this to tier two
+
+### `voice-acts-when-sure` — example phrasings
+
+- yes
+- no
+- go ahead
+
+### `voice-hard-to-undo-asks` — example phrasings
+
+- unlock the front door
+- disarm the alarm
 
 ### `light-all-brightness` — example phrasings
 

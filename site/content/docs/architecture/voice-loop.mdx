@@ -34,6 +34,14 @@ In the app's chat, and by voice for rules and handed-off tool servers, the
 assistant (Claude Code or ChatGPT) answers instead when one is switched
 on. See [Chat](/docs/using/chat).
 
+On a spoken turn every tool that changes something also takes `how_sure`:
+`sure`, `probably` or `guessing`. Niles adds it to the schemas the model
+sees and takes it off before the tool runs. A sure call runs. Anything
+less, and any call that is hard to undo (a lock, an alarm), is held at the
+satellite while the model asks one question; a spoken yes runs exactly the
+held call, with no new model turn. See
+[When Niles asks first](/docs/using/talking#when-niles-asks-first).
+
 ## Tier 2: optional escalation
 
 Tier 2 is off unless the config file has an `[llm.tier2]` section. There

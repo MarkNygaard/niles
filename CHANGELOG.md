@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.0](https://github.com/MarkNygaard/niles/compare/v0.10.0...v0.11.0) (2026-12-05)
+
+
+### Features
+
+* **browsing:** the chat's small browser view steps aside while the Browser tab shows the page (NIL-86) ([#543](https://github.com/MarkNygaard/niles/issues/543)) ([aa6a561](https://github.com/MarkNygaard/niles/commit/aa6a561bd4fafe1f8b298714323f84157c54bb00))
+* **vault:** a list beside each login's detail, site icons, activity by day, and scanning an authenticator's QR code (NIL-85) ([#541](https://github.com/MarkNygaard/niles/issues/541)) ([b167638](https://github.com/MarkNygaard/niles/commit/b167638dfb6fd38535249f9fc6472e8f4580ba2d))
+* **voice:** Niles acts when it is sure what was asked and asks first when it isn't (NIL-88) ([#545](https://github.com/MarkNygaard/niles/issues/545)) ([9340963](https://github.com/MarkNygaard/niles/commit/93409639549955d50e52db5885428b5b2bfe8280))
+* **web:** the chat's message field is one box, with the buttons on its bottom row (NIL-91) ([#548](https://github.com/MarkNygaard/niles/issues/548)) ([6ecf738](https://github.com/MarkNygaard/niles/commit/6ecf7389292863f28e503bf6b9b3a172ab2a487d))
+
+
+### Fixes
+
+* **docker:** fetch ONNX Runtime from NuGet, since the GitHub release download is gone (NIL-89) ([#546](https://github.com/MarkNygaard/niles/issues/546)) ([11aa2b1](https://github.com/MarkNygaard/niles/commit/11aa2b13f8c8f2f362606313c4d136ddb71ea125))
+* **web:** a pasted picture in the chat keeps its proportions (NIL-90) ([#547](https://github.com/MarkNygaard/niles/issues/547)) ([f393a6c](https://github.com/MarkNygaard/niles/commit/f393a6cb087573cb94c37c5b782ddf3a4ce89660))
+
 ## [0.10.0](https://github.com/MarkNygaard/niles/compare/v0.9.0...v0.10.0) (2026-11-18)
 
 

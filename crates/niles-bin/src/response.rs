@@ -237,6 +237,71 @@ pub fn timer_started(duration: Duration, name: Option<&str>) -> String {
     format!("{v} {unit} timer started.")
 }
 
+/// What is said when a turn held a call for a yes but the model's reply
+/// did not ask about it: the question is asked for it.
+pub fn held_not_asked() -> String {
+    "I haven't done that yet. Shall I go ahead?".into()
+}
+
+/// What is said when everything held ran on a yes.
+pub fn held_done() -> String {
+    "Done.".into()
+}
+
+/// What is said when the answer was no.
+pub fn held_declined() -> String {
+    "All right, I won't.".into()
+}
+
+/// How much of what was held ran before something failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ran {
+    Nothing,
+    Part,
+}
+
+/// What is said when a held call failed on a yes, with the reason when
+/// it was written for a person.
+pub fn held_failed(ran: Ran, why: Option<&str>) -> String {
+    let mut said = match ran {
+        Ran::Nothing => "I couldn't do that.".to_string(),
+        Ran::Part => "I could only do part of that.".to_string(),
+    };
+    if let Some(why) = why.map(str::trim).filter(|w| !w.is_empty()) {
+        let mut reason = capitalize_first(why);
+        if !reason.ends_with(['.', '!', '?']) {
+            reason.push('.');
+        }
+        said.push(' ');
+        said.push_str(&reason);
+    }
+    said
+}
+
+#[cfg(test)]
+mod held_tests {
+    use super::{Ran, held_failed, held_not_asked};
+
+    #[test]
+    fn a_held_question_not_asked_is_asked() {
+        let said = held_not_asked();
+        assert!(said.ends_with('?'));
+        assert!(crate::follow_up::asks(&said));
+    }
+
+    #[test]
+    fn a_failure_says_why_as_a_sentence() {
+        assert_eq!(
+            held_failed(Ran::Nothing, Some("there is no speaker in the bedroom")),
+            "I couldn't do that. There is no speaker in the bedroom."
+        );
+        assert_eq!(
+            held_failed(Ran::Part, None),
+            "I could only do part of that."
+        );
+    }
+}
+
 /// "Cancelled the pasta timer." / "I don't have a timer called pasta."
 pub fn timer_cancelled(name: &str, count: usize) -> String {
     match (count, name.is_empty()) {

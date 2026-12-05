@@ -399,6 +399,7 @@ mod tests {
             niles_tools::ToolRegistry::new(),
             None,
             niles_tools::Search::none(),
+            Arc::default(),
         )
         .await
         .unwrap();
