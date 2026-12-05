@@ -122,18 +122,21 @@ pub(super) struct EditPage {
 impl Tool for EditPage {
     fn descriptor(&self) -> ToolDescriptor {
         let mut description = "Change the page of one of the asking person's artifacts, or of \
-            one shared with them to edit, by exact replacements in its HTML: for a small \
-            change, such as a colour, a heading or a label. Read it with artifact_get with \
-            with_page: true first. Each edit is {old, new}: old copied exactly from \
+            one shared with them to edit, by exact replacements in its HTML: for any change \
+            to it, however big (a colour, an image moved beside the heading, a section laid \
+            out anew), so the rest of the page stays as it is. Read it with artifact_get \
+            with with_page: true first. Each edit is {old, new}: old copied exactly from \
             page_html and found there exactly once (take in more of the text around it when \
             it is not), new what replaces it. The edits are made in order, all or none; the \
             page that results is checked as a whole page is, and saved as a new version, so \
-            it can be undone. reason is for the list of versions (\"Green headings\")."
+            it can be undone. If an edit is refused, the answer says which and why: read the \
+            page again and send the edits again. reason is for the list of versions \
+            (\"Green headings\")."
             .to_string();
         description.push_str(if self.only.is_none() {
-            " A new layout is start_page_job's."
+            " start_page_job is only for a new design they ask for in so many words."
         } else {
-            " A new page is artifact_set_page's."
+            " A whole new page is artifact_set_page's, only for a new design asked for."
         });
         ToolDescriptor {
             name: "artifact_edit_page".into(),

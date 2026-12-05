@@ -121,7 +121,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `schedule-acts-on-a-login` | A schedule can be allowed to sign in, click and submit on one saved login's sites with no card; typing and paying ask | [#544](https://github.com/MarkNygaard/niles/pull/544) |
 | `artifacts-designed-pages` | A new trip or training plan comes with a page the assistant designs as it writes it; the built-in view is a fallback | [#506](https://github.com/MarkNygaard/niles/pull/506) |
 | `artifacts-documents` | Claude or ChatGPT saves documents for you, with versions, and writes a big one in the background | [#429](https://github.com/MarkNygaard/niles/pull/429) |
-| `artifacts-edits` | Small changes to a saved item or its page made in the chat as edits; big or slow ones finish in the background | [#474](https://github.com/MarkNygaard/niles/pull/474) |
+| `artifacts-edits` | Changes made in the chat as edits, a page edited in place however big; big content changes finish in the background | [#474](https://github.com/MarkNygaard/niles/pull/474) |
 | `artifacts-pages` | Ask Claude or ChatGPT for a page for any saved artifact: HTML that draws its data, and draws again as the data changes | [#440](https://github.com/MarkNygaard/niles/pull/440) |
 | `artifacts-pictures` | Pictures in a document, a trip or a page, found with the house's search and kept as Niles's own clean copies | [#442](https://github.com/MarkNygaard/niles/pull/442) |
 | `artifacts-sharing` | Share a saved artifact with someone in the house, to read or to edit; an editor's own Claude or ChatGPT can change it | [#452](https://github.com/MarkNygaard/niles/pull/452) |
@@ -184,6 +184,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 ### `artifacts-edits` — example phrasings
 
 - make the headings on the Thailand page green
+- put the image to the right of the heading
 - move the ferry to Koh Tao to 9:30
 - make our trip a week longer
 
