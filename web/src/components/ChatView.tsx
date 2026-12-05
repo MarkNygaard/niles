@@ -101,6 +101,10 @@ export interface ChatViewProps {
   highlight?: string | null;
 }
 
+/** How near the bottom, in pixels, still counts as at the end of the
+    conversation: a few lines, so a small nudge doesn't stop the follow. */
+const FOLLOW_WITHIN = 80;
+
 /**
  * One conversation with Niles, spoken to a satellite or typed here, and
  * the field to carry it on.
@@ -206,6 +210,7 @@ export function ChatView({
   // when it is first drawn. Only `#root` is moved, as above.
   const list = useRef<HTMLOListElement>(null);
   const centred = useRef<string | null>(null);
+  const following = useRef(true);
   useEffect(() => {
     if (!highlight) {
       centred.current = null;
@@ -218,10 +223,36 @@ export function ChatView({
     ).find((el) => el.dataset.approval === highlight);
     if (!root || !card) return;
     centred.current = highlight;
+    // Placed on purpose: the bottom is not followed away from it.
+    following.current = false;
     const at = card.getBoundingClientRect();
     const top = at.top - root.getBoundingClientRect().top + root.scrollTop;
     root.scrollTo?.({ top: Math.max(0, top - (root.clientHeight - at.height) / 2) });
   }, [highlight, turns]);
+
+  // While the person is at the end of the conversation, whatever makes it
+  // taller is followed into view: an approval card, an artifact that grew,
+  // a picture that loaded. None of those changes the number of turns.
+  // Scrolled up to read, they are left where they are.
+  useEffect(() => {
+    const root = document.getElementById("root");
+    if (!root) return;
+    const onScroll = () => {
+      following.current = root.scrollHeight - root.scrollTop - root.clientHeight <= FOLLOW_WITHIN;
+    };
+    root.addEventListener("scroll", onScroll, { passive: true });
+    return () => root.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    const root = document.getElementById("root");
+    const el = list.current;
+    if (!root || !el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) root.scrollTo?.({ top: root.scrollHeight });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // The tab bar steps aside while the keyboard is up; see TabBar.
   useEffect(
