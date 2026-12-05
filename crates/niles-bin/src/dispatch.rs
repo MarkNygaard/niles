@@ -74,6 +74,8 @@ pub(crate) struct DispatchCtx {
     pub(crate) home: Arc<niles_config::HomeConfig>,
     /// Where kept wake audio goes, when there is a database for it.
     pub(crate) captures: Option<Arc<niles_db::PostgresCaptures>>,
+    /// The voice turns running now, for "never mind".
+    pub(crate) voice_turns: Arc<crate::voice_turns::VoiceTurns>,
     /// The live config, for settings a person changes and expects to
     /// take effect.
     ///

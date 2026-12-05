@@ -48,6 +48,7 @@ pub fn router(state: AppState) -> Router {
                 crate::chat_attachments::MAX_CHAT_BODY,
             )),
         )
+        .route("/chat/stop", post(crate::chat_turns::stop))
         .route("/chat/conversations", get(crate::chat::conversations))
         .route(
             "/chat/conversations/{id}",

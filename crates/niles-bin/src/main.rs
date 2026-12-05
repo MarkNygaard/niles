@@ -61,6 +61,7 @@ mod training;
 mod tv;
 mod vocabulary;
 mod voice;
+mod voice_turns;
 mod wake_up;
 mod wiring;
 

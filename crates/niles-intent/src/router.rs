@@ -1814,6 +1814,15 @@ fn match_stop_cancel(t: &str) -> Option<Intent> {
         "stop" | "stop timer" | "stop the timer" | "stop my timer" | "stop alarm"
         | "stop the alarm" => Some(Intent::Stop),
         "cancel" | "cancel timer" | "cancel the timer" | "cancel my timer" => Some(Intent::Cancel),
+        _ => match_never_mind(t),
+    }
+}
+
+/// Said alone only: "never mind the kitchen, do the hall" is a command.
+fn match_never_mind(t: &str) -> Option<Intent> {
+    match t.trim_end_matches(['.', '!', ',']) {
+        "never mind" | "nevermind" | "never mind that" | "forget it" | "forget that"
+        | "cancel that" | "stop that" => Some(Intent::NeverMind),
         _ => None,
     }
 }
@@ -2302,6 +2311,23 @@ mod tests {
         // it (and bare "cancel") resolves to the generic Intent::Cancel.
         assert_eq!(parse("cancel timer"), Some(Intent::Cancel));
         assert_eq!(parse("cancel"), Some(Intent::Cancel));
+    }
+
+    #[test]
+    fn never_mind_said_alone_drops_the_answer() {
+        for said in [
+            "never mind",
+            "Never mind.",
+            "Nevermind!",
+            "forget it",
+            "Cancel that.",
+        ] {
+            assert_eq!(parse(said), Some(Intent::NeverMind), "{said}");
+        }
+        // Stop and cancel keep the timer's meaning.
+        assert_eq!(parse("stop"), Some(Intent::Stop));
+        assert_eq!(parse("cancel"), Some(Intent::Cancel));
+        assert_ne!(parse("never mind the kitchen"), Some(Intent::NeverMind));
     }
 
     #[test]

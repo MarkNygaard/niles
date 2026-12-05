@@ -750,6 +750,32 @@ describe("ChatPage", () => {
     expect(during.getByRole("status")).toHaveTextContent("Thinking…");
   });
 
+  it("stops the message being answered and gives it back to fix", async () => {
+    show([MILK]);
+    let hungUp = false;
+    vi.spyOn(api, "sendChat").mockImplementation(
+      (_text, _target, _files, signal) =>
+        new Promise((_, reject) => {
+          signal?.addEventListener("abort", () => {
+            hungUp = true;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        }),
+    );
+    const stopChat = vi.spyOn(api, "stopChat").mockResolvedValue({ stopped: 1 });
+    await screen.findByRole("button", { name: "Open Niles" });
+    type("Turn off every light in the house");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Stop Niles" }));
+    expect(hungUp).toBe(true);
+    expect(stopChat).toHaveBeenCalled();
+    expect(await screen.findByText("Stopped. Your message is back in the field.")).toBeInTheDocument();
+    expect(field()).toHaveValue("Turn off every light in the house");
+    // A stop is not an error, and nothing waits on any more.
+    expect(screen.queryByText(/aborted/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop Niles" })).toBeNull();
+  });
+
   it("shows the room a turn was spoken in", async () => {
     show([CURTAINS], { 42: conversationOf(CURTAINS, CURTAINS_TURNS) });
     expect(await screen.findByText("Living room")).toBeInTheDocument();

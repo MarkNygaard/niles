@@ -144,6 +144,8 @@ pub struct AppState {
     pub notifications: Option<Arc<dyn niles_webpush::Inbox>>,
     /// Each person's own menu. Absent without a database.
     pub menus: Option<Arc<dyn crate::menus::Menus>>,
+    /// The chat turns running now, for their Stop.
+    pub chat_turns: Arc<crate::chat_turns::Running>,
     /// What waits for a restart, and the way to ask for one. Absent for
     /// subcommands that serve the API without a config store;
     /// `/system/restart` says so rather than 500ing.
@@ -199,6 +201,7 @@ impl AppState {
             push: None,
             notifications: None,
             menus: None,
+            chat_turns: Arc::default(),
             music: None,
             tado: None,
             voices: None,

@@ -1072,6 +1072,7 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         skill_store,
         home: Arc::new(cfg.home.clone()),
         captures: captures.clone(),
+        voice_turns: Arc::default(),
         settings: Some(store.clone()),
         journal: journal.clone(),
         conversation: build_conversation_memory(&cfg).await,

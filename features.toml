@@ -993,6 +993,19 @@ summary = "Your own menu in Settings → Menu, in place of everyone's, with save
 since_pr = 562
 
 [[feature]]
+id = "chat-stop"
+category = "ui.chat"
+summary = "A Stop button while Niles answers in the chat: the answer is dropped and the message goes back in the box"
+since_pr = 565
+
+[[feature]]
+id = "voice-never-mind"
+category = "voice.general"
+summary = "\"Niles, never mind\" stops the answer that satellite is still working on"
+phrasings = ["never mind", "forget it", "cancel that"]
+since_pr = 565
+
+[[feature]]
 id = "plugins-speech-stream"
 category = "runtime.plugins"
 summary = "Permission-gated room speech sessions with explicit enablement, bounded work, expiry and asynchronous outcomes"

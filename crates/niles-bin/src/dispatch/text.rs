@@ -694,6 +694,9 @@ pub(crate) async fn dispatch_text(
             Some(response::timer_started(duration, name.as_deref()))
         }
         Intent::StopMusic => Some(stopped_music(ctx, peer, origin_room).await),
+        // A spoken one that stopped a turn is answered before it gets
+        // here (voice.rs); this is one with nothing to stop.
+        Intent::NeverMind => Some(response::never_mind()),
         Intent::Stop | Intent::Cancel => {
             let stop = matches!(intent, Intent::Stop);
             // Prefer stopping a ringing alarm; otherwise cancel the soonest

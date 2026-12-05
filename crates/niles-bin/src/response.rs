@@ -331,6 +331,12 @@ pub enum StopOutcome {
     Nothing,
 }
 
+/// "never mind": whatever Niles was answering is dropped, or there was
+/// nothing to drop; either way, that is all there is to say.
+pub fn never_mind() -> String {
+    "Okay.".into()
+}
+
 /// "Okay, cancelled the timer." / "Nothing's running."
 pub fn stop_outcome(outcome: StopOutcome) -> String {
     match outcome {

@@ -57,6 +57,9 @@ export interface ChatViewProps {
   conversationId?: number | null;
   error?: string;
   onSend: (text: string, files: File[]) => void;
+  /** Stop the message being answered. Only while one is, and only one
+      sent from here: an Allow's turn runs on without the app. */
+  onStop?: () => void;
   /** Leave this conversation for an empty one. */
   onNew: () => void;
   /** Open Niles's panel, which holds the past conversations, or close it. */
@@ -123,6 +126,7 @@ export function ChatView({
   conversationId,
   error,
   onSend,
+  onStop,
   onNew,
   onOpenPanel,
   avatarRef,
@@ -319,10 +323,24 @@ export function ChatView({
     .filter((card) => working?.includes(card.id))
     .at(-1)?.id;
 
+  // Said once a message is stopped, until the next one goes.
+  const [stopped, setStopped] = useState(false);
+  const stop = () => {
+    if (!onStop) return;
+    onStop();
+    // Back in the field, to fix and send again: nothing of the stopped
+    // turn is kept anywhere else.
+    // Unless something new was typed while waiting, which stays.
+    setDraft((d) => (d.trim() ? d : (pending ?? "")));
+    setFiles((f) => (f.length ? f : (pendingAttachments ?? [])));
+    setStopped(true);
+  };
+
   const send = (text: string) => {
     const message = text.trim();
     // A file on its own is a message; the field may be empty then.
     if ((!message && files.length === 0) || busy) return;
+    setStopped(false);
     onSend(message, files);
     setDraft("");
     setFiles([]);
@@ -554,6 +572,11 @@ export function ChatView({
         )}
       </ol>
 
+      {stopped && !busy && (
+        <p role="status" className="text-muted-foreground text-sm">
+          Stopped. Your message is back in the field.
+        </p>
+      )}
       {(error ?? dictation.error ?? dictationError) && (
         <p className="text-destructive text-sm">
           {error ?? dictation.error ?? dictationError}
@@ -748,7 +771,18 @@ export function ChatView({
               {/* The microphone where Send would be while there is nothing
                   to send, the way a phone's messages app does it. A file
                   counts as something to send. */}
-              {canDictate && dictation.recording ? (
+              {onStop && !dictation.recording ? (
+                <InputGroupButton
+                  size="icon-sm"
+                  variant="default"
+                  aria-label="Stop Niles"
+                  onClick={stop}
+                  onMouseDown={(e) => e.preventDefault()}
+                  className={cn("rounded-full", collapsed && "max-sm:mr-2", oneRow && "relative z-10")}
+                >
+                  <Square className="fill-current" />
+                </InputGroupButton>
+              ) : canDictate && dictation.recording ? (
                 <InputGroupButton
                   size="icon-sm"
                   variant="destructive"
