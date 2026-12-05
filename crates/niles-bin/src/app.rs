@@ -568,6 +568,18 @@ impl niles_api::chat::Chat for AppChat {
             })
     }
 
+    async fn rename(&self, who: &str, speaker: Option<&str>, id: i64, title: &str) -> bool {
+        let Some(log) = self.ctx.get().and_then(|ctx| ctx.chat_log.as_ref()) else {
+            return false;
+        };
+        log.rename(&chat_log::person(speaker, who), id, title)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!("[chat-log] {e}");
+                false
+            })
+    }
+
     async fn transcribe(&self, audio: Vec<u8>, filename: &str) -> Result<String, String> {
         self.stt
             .current()
@@ -1048,11 +1060,14 @@ pub(crate) fn proposal_since(
 ///
 /// Only a voice the recogniser still has: a link to one since forgotten
 /// is nobody in particular.
+///
+/// By the written name. A respelling is for Piper, and handed to the
+/// model it came back in replies and pages as "Maisee" for Majse.
 pub(crate) fn typed_speaker(ctx: &DispatchCtx, speaker: Option<&str>) -> SpeakerContext {
     let (Some(slug), Some(id)) = (speaker, ctx.identifier.as_ref()) else {
         return SpeakerContext::Disabled;
     };
-    let Some(name) = id.how_to_say(slug) else {
+    let Some(name) = id.written_name(slug) else {
         return SpeakerContext::Disabled;
     };
     let (notes, birthday) = id.profile(slug);

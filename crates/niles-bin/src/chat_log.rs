@@ -9,15 +9,12 @@
 
 use niles_api::chat::{
     ApprovalCard, CodeRequest, CodeRequestStatus, Conversation, LoginRequest, LoginRequestStatus,
-    Summary, Turn, Where,
+    Summary, TITLE_CHARS, Turn, Where,
 };
 use niles_db::PostgresConversationLog;
 
 /// How long a conversation waits for its next turn.
 const GAP_SECONDS: i64 = 5 * 60;
-
-/// How much of the first thing said names a conversation in the list.
-const TITLE_CHARS: usize = 60;
 
 pub(crate) struct ChatLog {
     table: PostgresConversationLog,
@@ -148,6 +145,20 @@ impl ChatLog {
             niles_api::chat::Pin::Pinned => self.table.pin(person, id).await,
             niles_api::chat::Pin::Unpinned => self.table.unpin(person, id).await,
         }
+    }
+
+    /// Name one of theirs. An empty `name` gives back the automatic one,
+    /// made again from the conversation's first turn. False when there
+    /// was none of theirs by that id.
+    pub(crate) async fn rename(&self, person: &str, id: i64, name: &str) -> Result<bool, String> {
+        if !name.is_empty() {
+            return self.table.rename(person, id, name).await;
+        }
+        let Some(conversation) = self.conversation(person, id).await? else {
+            return Ok(false);
+        };
+        let first = conversation.turns.first().map_or("", |t| t.said.as_str());
+        self.table.rename(person, id, &title(first)).await
     }
 
     /// Keep one uploaded file, owned by `person` from the moment it is

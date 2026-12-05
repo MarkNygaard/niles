@@ -750,6 +750,32 @@ describe("ChatPage", () => {
     expect(during.getByRole("status")).toHaveTextContent("Thinking…");
   });
 
+  it("stops the message being answered and gives it back to fix", async () => {
+    show([MILK]);
+    let hungUp = false;
+    vi.spyOn(api, "sendChat").mockImplementation(
+      (_text, _target, _files, signal) =>
+        new Promise((_, reject) => {
+          signal?.addEventListener("abort", () => {
+            hungUp = true;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        }),
+    );
+    const stopChat = vi.spyOn(api, "stopChat").mockResolvedValue({ stopped: 1 });
+    await screen.findByRole("button", { name: "Open Niles" });
+    type("Turn off every light in the house");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Stop Niles" }));
+    expect(hungUp).toBe(true);
+    expect(stopChat).toHaveBeenCalled();
+    expect(await screen.findByText("Stopped. Your message is back in the field.")).toBeInTheDocument();
+    expect(field()).toHaveValue("Turn off every light in the house");
+    // A stop is not an error, and nothing waits on any more.
+    expect(screen.queryByText(/aborted/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Stop Niles" })).toBeNull();
+  });
+
   it("shows the room a turn was spoken in", async () => {
     show([CURTAINS], { 42: conversationOf(CURTAINS, CURTAINS_TURNS) });
     expect(await screen.findByText("Living room")).toBeInTheDocument();
@@ -889,7 +915,8 @@ describe("ChatPage", () => {
     await screen.findByText("Only you, Sir.");
     const dialog = await openPanel();
     const row = dialog.getByText(MILK.title).closest("li")!;
-    fireEvent.click(within(row).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(row).getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
 
     expect(remove).not.toHaveBeenCalled();
     expect(await dialog.findByText("Delete this conversation?")).toBeInTheDocument();
@@ -928,6 +955,54 @@ describe("ChatPage", () => {
     await waitFor(() => expect(unpin).toHaveBeenCalledWith(7));
   });
 
+  it("renames a conversation in place, saving on Enter, and asks for the list again", async () => {
+    show([CURTAINS, MILK]);
+    const rename = vi.spyOn(api, "renameConversation").mockResolvedValue(undefined);
+    const dialog = await openPanel();
+    const row = dialog.getByText(MILK.title).closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+
+    const name = await dialog.findByRole("textbox", { name: "Conversation name" });
+    expect(name).toHaveValue(MILK.title);
+    expect(name).toHaveAttribute("maxLength", "60");
+    await waitFor(() => expect(name).toHaveFocus());
+    fireEvent.change(name, { target: { value: "  Groceries " } });
+    fireEvent.keyDown(name, { key: "Enter" });
+
+    await waitFor(() => expect(rename).toHaveBeenCalledTimes(1));
+    expect(rename).toHaveBeenCalledWith(7, "Groceries");
+    expect(dialog.queryByRole("textbox", { name: "Conversation name" })).toBeNull();
+    await waitFor(() => expect(api.conversations).toHaveBeenCalledTimes(2));
+  });
+
+  it("saves on leaving the field, and sends an emptied name to get the automatic one back", async () => {
+    show([MILK]);
+    const rename = vi.spyOn(api, "renameConversation").mockResolvedValue(undefined);
+    const dialog = await openPanel();
+    fireEvent.click(dialog.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const name = await dialog.findByRole("textbox", { name: "Conversation name" });
+    fireEvent.change(name, { target: { value: "" } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(rename).toHaveBeenCalledWith(7, ""));
+  });
+
+  it("keeps the name when Escape gives up the rename", async () => {
+    show([MILK]);
+    const rename = vi.spyOn(api, "renameConversation").mockResolvedValue(undefined);
+    const dialog = await openPanel();
+    fireEvent.click(dialog.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const name = await dialog.findByRole("textbox", { name: "Conversation name" });
+    fireEvent.change(name, { target: { value: "Something else" } });
+    fireEvent.keyDown(name, { key: "Escape" });
+
+    expect(await dialog.findByText(MILK.title)).toBeInTheDocument();
+    expect(dialog.queryByRole("textbox", { name: "Conversation name" })).toBeNull();
+    expect(rename).not.toHaveBeenCalled();
+  });
+
   it("shows no headings when nothing is pinned", async () => {
     show([CURTAINS, MILK]);
     const dialog = await openPanel();
@@ -940,7 +1015,8 @@ describe("ChatPage", () => {
     show([MILK]);
     const remove = vi.spyOn(api, "deleteConversation").mockResolvedValue(undefined);
     const dialog = await openPanel();
-    fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
+    fireEvent.click(dialog.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
     fireEvent.click(await dialog.findByRole("button", { name: "Keep it" }));
     expect(await dialog.findByText(MILK.title)).toBeInTheDocument();
     expect(remove).not.toHaveBeenCalled();

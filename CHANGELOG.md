@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.14.0](https://github.com/MarkNygaard/niles/compare/v0.13.0...v0.14.0) (2026-12-05)
+
+
+### Features
+
+* rename a conversation from the Conversations list (NIL-108) ([#570](https://github.com/MarkNygaard/niles/issues/570)) ([5610328](https://github.com/MarkNygaard/niles/commit/5610328578147eed26a77a5b27461dcdc23daff8))
+* stop Niles mid-answer, with a Stop button in the chat and "never mind" by voice (NIL-104) ([#565](https://github.com/MarkNygaard/niles/issues/565)) ([6ad1a8a](https://github.com/MarkNygaard/niles/commit/6ad1a8a43b7e5f8937a405f535434428eb796749))
+
+
+### Fixes
+
+* "Say my name like" is used only when Niles speaks (NIL-105) ([#566](https://github.com/MarkNygaard/niles/issues/566)) ([8c56330](https://github.com/MarkNygaard/niles/commit/8c56330862d7ca48c0d939db58326c25f95da86b))
+* **niles-bin:** a change to an artifact's page edits the page there is (NIL-107) ([#569](https://github.com/MarkNygaard/niles/issues/569)) ([d8733ad](https://github.com/MarkNygaard/niles/commit/d8733adb95fac338bd778f77bad47b5cf932c3f7))
+* the heating flame fills only when the valve is at least 10% open, and the heating sheet shows the opening (NIL-106) ([#567](https://github.com/MarkNygaard/niles/issues/567)) ([7e5c2ef](https://github.com/MarkNygaard/niles/commit/7e5c2ef94ddc265b055d120cac93e30cc9837891))
+
 ## [0.13.0](https://github.com/MarkNygaard/niles/compare/v0.12.0...v0.13.0) (2026-12-05)
 
 

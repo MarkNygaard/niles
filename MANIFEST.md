@@ -37,6 +37,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `api-artifact-shares` | GET/PUT/DELETE /me/artifacts/{id}/shares, its owner's only; every artifact route answers by owner, edit or view | [#452](https://github.com/MarkNygaard/niles/pull/452) |
 | `api-chat-attachments` | POST /chat takes a multipart body with up to 5 files of 10 MB; GET …/attachments/{a} serves one to its owner | [#449](https://github.com/MarkNygaard/niles/pull/449) |
 | `api-chat-pin` | PUT and DELETE /chat/conversations/{id}/pin pin a person's own conversation to the top of GET /chat/conversations | [#553](https://github.com/MarkNygaard/niles/pull/553) |
+| `api-chat-rename` | PUT /chat/conversations/{id}/title names a person's own conversation; an empty title brings the automatic one back | [#570](https://github.com/MarkNygaard/niles/pull/570) |
 | `api-me-approvals` | GET /me/approvals, POST /me/approvals/{id}, GET /me/approvals/history?before=; the caller's own only | [#455](https://github.com/MarkNygaard/niles/pull/455) |
 | `api-me-notifications` | GET /me/notifications?before= (50 a page, with unread) and POST /me/notifications/read; the signed-in person's own only | [#483](https://github.com/MarkNygaard/niles/pull/483) |
 | `api-plugins-manage` | POST /plugins/install/preview and /plugins/install; update, rollback, enable, disable and DELETE per plugin | [#390](https://github.com/MarkNygaard/niles/pull/390) |
@@ -121,7 +122,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `schedule-acts-on-a-login` | A schedule can be allowed to sign in, click and submit on one saved login's sites with no card; typing and paying ask | [#544](https://github.com/MarkNygaard/niles/pull/544) |
 | `artifacts-designed-pages` | A new trip or training plan comes with a page the assistant designs as it writes it; the built-in view is a fallback | [#506](https://github.com/MarkNygaard/niles/pull/506) |
 | `artifacts-documents` | Claude or ChatGPT saves documents for you, with versions, and writes a big one in the background | [#429](https://github.com/MarkNygaard/niles/pull/429) |
-| `artifacts-edits` | Small changes to a saved item or its page made in the chat as edits; big or slow ones finish in the background | [#474](https://github.com/MarkNygaard/niles/pull/474) |
+| `artifacts-edits` | Changes made in the chat as edits, a page edited in place however big; big content changes finish in the background | [#474](https://github.com/MarkNygaard/niles/pull/474) |
 | `artifacts-pages` | Ask Claude or ChatGPT for a page for any saved artifact: HTML that draws its data, and draws again as the data changes | [#440](https://github.com/MarkNygaard/niles/pull/440) |
 | `artifacts-pictures` | Pictures in a document, a trip or a page, found with the house's search and kept as Niles's own clean copies | [#442](https://github.com/MarkNygaard/niles/pull/442) |
 | `artifacts-sharing` | Share a saved artifact with someone in the house, to read or to edit; an editor's own Claude or ChatGPT can change it | [#452](https://github.com/MarkNygaard/niles/pull/452) |
@@ -184,6 +185,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 ### `artifacts-edits` — example phrasings
 
 - make the headings on the Thailand page green
+- put the image to the right of the heading
 - move the ferry to Koh Tao to 9:30
 - make our trip a week longer
 
@@ -238,6 +240,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `browsing-in-the-chat` | While Niles browses, the reply being waited for shows the page live; a site that refuses automated browsers is said so | [#537](https://github.com/MarkNygaard/niles/pull/537) |
 | `browsing-live-view` | Watch Niles's browser live in the Niles panel, take it over and give it back; Niles hands it over on a CAPTCHA | [#534](https://github.com/MarkNygaard/niles/pull/534) |
 | `chat-attachments` | Attach photos and PDFs to a chat message by dragging, the paperclip or a paste; chips before sending, thumbnails after | [#449](https://github.com/MarkNygaard/niles/pull/449) |
+| `chat-stop` | A Stop button while Niles answers in the chat: the answer is dropped and the message goes back in the box | [#565](https://github.com/MarkNygaard/niles/pull/565) |
 | `ui-approval-link` | #/chat?approval= and an approval's id opens its card in the conversation, outlined, or in Approvals when it has none | [#485](https://github.com/MarkNygaard/niles/pull/485) |
 | `ui-approvals-history` | Approvals history in the panel and on My profile: each decided or lapsed, "Allowed once · 15:34", Show older | [#455](https://github.com/MarkNygaard/niles/pull/455) |
 | `ui-approvals-panel` | Approvals tab in Niles's panel: what needs review, folded with Details, answered there; a count on the tab | [#455](https://github.com/MarkNygaard/niles/pull/455) |
@@ -246,6 +249,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `ui-artifact-share-menu` | A share menu on an open artifact: Share, Copy, Word for documents, plans and trips, Markdown, a podcast's MP3 | [#472](https://github.com/MarkNygaard/niles/pull/472) |
 | `ui-artifact-sharing` | Share from an open artifact: None, View or Edit for each person; Saved marks what is shared and who changed it last | [#452](https://github.com/MarkNygaard/niles/pull/452) |
 | `ui-chat-pin-conversation` | Pin a conversation in the Niles panel and it stays on top under Pinned, kept however many new ones start | [#553](https://github.com/MarkNygaard/niles/pull/553) |
+| `ui-chat-rename-conversation` | Rename a conversation in the Niles panel; the name outlasts new turns, and clearing it brings the automatic one back | [#570](https://github.com/MarkNygaard/niles/pull/570) |
 | `ui-push-nudge` | While a document is being written, one tap on "Notify me when it's done" turns notifications on for this device | [#432](https://github.com/MarkNygaard/niles/pull/432) |
 | `ui-saved-artifacts` | Saved tab: pin, archive, rename, tick checklists, restore versions; a card with a preview under the reply | [#429](https://github.com/MarkNygaard/niles/pull/429) |
 | `ui-training-plan-sessions` | Tap a training plan's session to mark it done or skipped, and read the coach's notes on the plan | [#436](https://github.com/MarkNygaard/niles/pull/436) |
@@ -303,6 +307,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `tier-two-escalation` | Escalate a voice request to the Tier 2 LLM when Tier 0/1 cannot answer | [#87](https://github.com/MarkNygaard/niles/pull/87) |
 | `voice-acts-when-sure` | By voice, the model acts when it is sure and asks first when it isn't; a yes runs exactly what it asked about | [#545](https://github.com/MarkNygaard/niles/pull/545) |
 | `voice-hard-to-undo-asks` | By voice, a lock, an alarm or anything that unlocks or disarms is always asked about first, however sure the model is | [#545](https://github.com/MarkNygaard/niles/pull/545) |
+| `voice-never-mind` | "Niles, never mind" stops the answer that satellite is still working on | [#565](https://github.com/MarkNygaard/niles/pull/565) |
 | `light-all-brightness` | Set brightness for every light in a room simultaneously | [#25](https://github.com/MarkNygaard/niles/pull/25) |
 | `light-all-on-off` | Turn all lights in a room on or off at once | [#3](https://github.com/MarkNygaard/niles/pull/3) |
 | `light-all-temp` | Set color temperature for every light in a room simultaneously | [#72](https://github.com/MarkNygaard/niles/pull/72) |
@@ -356,6 +361,12 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 
 - unlock the front door
 - disarm the alarm
+
+### `voice-never-mind` — example phrasings
+
+- never mind
+- forget it
+- cancel that
 
 ### `light-all-brightness` — example phrasings
 

@@ -45,7 +45,7 @@ export function ClimatePanel({
       {/* Upright and spaced, the way a readout is labelled rather than
           the way a sentence is written: these two are captions on the
           numbers beside them, not prose about them. */}
-      <div className="flex items-center gap-4 text-sm tracking-wide uppercase opacity-90">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm tracking-wide uppercase opacity-90">
         {zone.temperature !== null && (
           <span>
             Inside now{" "}
@@ -59,6 +59,16 @@ export function ClimatePanel({
             Humidity{" "}
             <span className="font-medium tabular-nums">
               {Math.round(zone.humidity)}%
+            </span>
+          </span>
+        )}
+        {/* What the flame on the card is decided from, so a flame that
+            disagrees with the tado app can be checked against it. */}
+        {zone.on && zone.heating_power !== null && (
+          <span>
+            Valve{" "}
+            <span className="font-medium tabular-nums">
+              {Math.round(zone.heating_power)}%
             </span>
           </span>
         )}

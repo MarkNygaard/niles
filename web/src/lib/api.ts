@@ -736,6 +736,9 @@ export interface Zone {
   /** Whether the radiator is heating right now: on, answering, and
       asking for heat. A zone that has reached its target is not. */
   heating: boolean;
+  /** How far open the valve is, 0 to 100. Absent when tado says nothing
+      about it or the valve is not answering. */
+  heating_power: number | null;
   overridden: boolean;
   reachable: boolean;
   /**
@@ -1317,7 +1320,8 @@ export interface Memory {
     A new one starts after five minutes of quiet. */
 export interface ConversationSummary {
   id: number;
-  /** The first thing said, shortened by the server. */
+  /** The name given in the list, or else the first thing said,
+      shortened by the server. */
   title: string;
   started_at: string;
   last_at: string;
@@ -2034,11 +2038,18 @@ export const api = {
     }),
   conversations: () => request<ConversationSummary[]>("/chat/conversations"),
   conversation: (id: number) => request<Conversation>(`/chat/conversations/${id}`),
-  sendChat: (text: string, target: ChatTarget = {}, files: File[] = []) => {
+  /** `signal` hangs up on the turn, which drops it on the server. */
+  sendChat: (
+    text: string,
+    target: ChatTarget = {},
+    files: File[] = [],
+    signal?: AbortSignal,
+  ) => {
     if (files.length === 0) {
       return request<SentChat>("/chat", {
         method: "POST",
         body: JSON.stringify({ text, ...target }),
+        signal,
       });
     }
     const form = new FormData();
@@ -2050,8 +2061,11 @@ export const api = {
     // No content-type of our own: the browser writes the boundary.
     // `request` spreads these headers over its JSON default, so an
     // empty object is what takes that default off.
-    return request<SentChat>("/chat", { method: "POST", headers: {}, body: form });
+    return request<SentChat>("/chat", { method: "POST", headers: {}, body: form, signal });
   },
+  /** Stop the caller's turn on the server too, past any proxy that keeps
+      going after the app hangs up. */
+  stopChat: () => request<{ stopped: number }>("/chat/stop", { method: "POST" }),
   answerProposal: (id: number, turn: number, save: boolean) =>
     request<{ reply: string }>(`/chat/conversations/${id}/proposal`, {
       method: "POST",
@@ -2089,6 +2103,12 @@ export const api = {
     request<void>(`/chat/conversations/${id}/pin`, { method: "PUT" }),
   unpinConversation: (id: number) =>
     request<void>(`/chat/conversations/${id}/pin`, { method: "DELETE" }),
+  /** An empty title gives back the automatic one. */
+  renameConversation: (id: number, title: string) =>
+    request<void>(`/chat/conversations/${id}/title`, {
+      method: "PUT",
+      body: JSON.stringify({ title }),
+    }),
   dictate: (audio: Blob) =>
     request<{ text: string }>("/chat/dictation", {
       method: "POST",

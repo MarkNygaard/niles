@@ -74,6 +74,16 @@ pub(crate) fn is_stopping_an_alarm(text: &str, timers: &TimerStore) -> bool {
         && timers.list().iter().any(|t| t.is_ringing())
 }
 
+/// Whether `text` is "never mind" said alone, with or without the
+/// wake word Whisper wrote in front of it.
+pub(crate) fn is_never_mind(text: &str) -> bool {
+    let router = IntentRouter::new();
+    let parsed = router
+        .parse(text)
+        .or_else(|| without_vocative(text).and_then(|rest| router.parse(rest)));
+    matches!(parsed, Some(Intent::NeverMind))
+}
+
 /// The sentence after a first word that addressed somebody.
 ///
 /// Whisper hears the wake word the satellite sends in front of every
@@ -210,6 +220,16 @@ mod noise_transcript_tests {
     use chrono::Utc;
     use std::net::SocketAddr;
     use std::time::Duration;
+
+    #[test]
+    fn never_mind_is_heard_with_the_wake_word_in_front() {
+        assert!(is_never_mind("Niles, never mind."));
+        assert!(is_never_mind("Forget it."));
+        assert!(!is_never_mind("Niles, stop."));
+        assert!(!is_never_mind(
+            "Niles, never mind the kitchen, turn off the hall."
+        ));
+    }
 
     #[test]
     fn what_plays_is_listed_and_silence_adds_nothing() {

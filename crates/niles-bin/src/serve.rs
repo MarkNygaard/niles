@@ -584,6 +584,9 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
     let identifier = recogniser
         .clone()
         .map(|r| r as Arc<dyn crate::recognition::SpeakerIdentifier>);
+    if let Some(id) = &identifier {
+        piper.know_names(id.clone());
+    }
     let voices = recogniser.map(|r| r as Arc<dyn niles_recognition::VoiceRoster>);
     if let Some(roster) = &voices {
         profile::register(&mut tools, roster.clone());
@@ -1072,6 +1075,7 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         skill_store,
         home: Arc::new(cfg.home.clone()),
         captures: captures.clone(),
+        voice_turns: Arc::default(),
         settings: Some(store.clone()),
         journal: journal.clone(),
         conversation: build_conversation_memory(&cfg).await,

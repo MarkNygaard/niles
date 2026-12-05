@@ -44,6 +44,9 @@ pub struct ZoneDto {
     pub on: bool,
     /// Whether the radiator is heating right now.
     pub heating: bool,
+    /// How far open the valve is, 0 to 100. `null` when tado says
+    /// nothing about it or the valve is not answering.
+    pub heating_power: Option<f32>,
     /// Whether somebody has overridden the schedule.
     pub overridden: bool,
     pub reachable: bool,
@@ -106,6 +109,7 @@ pub async fn list_zones(State(state): State<AppState>) -> Result<Json<Vec<ZoneDt
                 target: z.target,
                 on: z.on,
                 heating: z.heating,
+                heating_power: z.heating_power,
                 overridden: z.overridden,
                 reachable: z.reachable,
                 until: z.until.map(|t| t.to_rfc3339()),

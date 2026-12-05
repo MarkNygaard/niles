@@ -31,6 +31,7 @@ pub mod calendars;
 pub mod captures;
 pub mod chat;
 pub mod chat_attachments;
+pub mod chat_turns;
 pub mod chatgpt;
 pub mod climate;
 pub mod config;

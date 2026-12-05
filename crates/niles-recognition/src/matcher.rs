@@ -93,6 +93,28 @@ impl Matcher {
             .map(|s| s.spoken_as.as_deref().unwrap_or(&s.display_name))
     }
 
+    /// How one speaker's name is written: the display name, never the
+    /// respelling, which exists only to be read aloud.
+    pub fn written_name(&self, speaker: &str) -> Option<&str> {
+        self.speakers
+            .iter()
+            .find(|s| s.speaker == speaker)
+            .map(|s| s.display_name.as_str())
+    }
+
+    /// Every name somebody has respelled for the voice, as (written,
+    /// said) pairs.
+    pub fn respellings(&self) -> Vec<(String, String)> {
+        self.speakers
+            .iter()
+            .filter_map(|s| {
+                let said = s.spoken_as.as_deref()?.trim();
+                (!said.is_empty() && said != s.display_name)
+                    .then(|| (s.display_name.clone(), said.to_string()))
+            })
+            .collect()
+    }
+
     /// How to address one speaker, if anybody has said.
     pub fn address_as(&self, speaker: &str) -> Option<&str> {
         self.speakers
@@ -250,6 +272,42 @@ mod tests {
             clip_count: entries.len(),
             embeddings: entries,
         }
+    }
+
+    fn majse() -> EnrolledSpeaker {
+        EnrolledSpeaker {
+            display_name: "Majse".into(),
+            spoken_as: Some("Maisee".into()),
+            ..make_speaker("maisel", vec![])
+        }
+    }
+
+    #[test]
+    fn the_written_name_is_never_the_respelling() {
+        let matcher = Matcher::new(vec![majse()], 0.5, MatchStrategy::MaxSimilarity);
+        assert_eq!(matcher.written_name("maisel"), Some("Majse"));
+        assert_eq!(matcher.how_to_say("maisel"), Some("Maisee"));
+    }
+
+    #[test]
+    fn only_names_respelled_to_something_else_are_respellings() {
+        let same = EnrolledSpeaker {
+            spoken_as: Some("mark".into()),
+            ..make_speaker("mark", vec![])
+        };
+        let blank = EnrolledSpeaker {
+            spoken_as: Some("  ".into()),
+            ..make_speaker("anna", vec![])
+        };
+        let matcher = Matcher::new(
+            vec![majse(), same, blank, make_speaker("bo", vec![])],
+            0.5,
+            MatchStrategy::MaxSimilarity,
+        );
+        assert_eq!(
+            matcher.respellings(),
+            vec![("Majse".to_string(), "Maisee".to_string())]
+        );
     }
 
     #[test]
