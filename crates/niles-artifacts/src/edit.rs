@@ -17,15 +17,37 @@ fn invalid(reason: impl Into<String>) -> Error {
     }
 }
 
-/// `text` with each of `edits`, a list of {old, new}, made in turn: each
-/// old found exactly once in the text as the edits before it left it.
+/// What is being changed by text, for saying where an old text was not
+/// found and how to find it again.
+struct Within {
+    what: &'static str,
+    again: &'static str,
+}
+
+/// A refused edit sends the model back to the page as it is, so it tries
+/// again rather than giving up and writing the page anew.
+const PAGE: Within = Within {
+    what: "the page",
+    again: "Read the page again with artifact_get with with_page: true, copy each old \
+        exactly from page_html, and send the edits again. Do not write the page anew.",
+};
+
+const DOCUMENT: Within = Within {
+    what: "the document",
+    again: "Read it again with artifact_get, copy each old exactly from its markdown, and \
+        send the edits again.",
+};
+
+/// A page's HTML, `text`, with each of `edits`, a list of {old, new},
+/// made in turn: each old found exactly once in the text as the edits
+/// before it left it.
 pub fn text(text: &str, edits: &Value) -> Result<String> {
     let parsed = entries(edits)?
         .iter()
         .enumerate()
         .map(|(i, e)| replacement(i + 1, e))
         .collect::<Result<Vec<_>>>()?;
-    replace(text, &parsed)
+    replace(text, &parsed, &PAGE)
 }
 
 /// `content`, of kind `kind`, with each of `edits` made in turn: a
@@ -52,7 +74,7 @@ pub fn content(kind: &str, content: &Value, edits: &Value) -> Result<Value> {
             .enumerate()
             .map(|(i, e)| replacement(i + 1, e))
             .collect::<Result<Vec<_>>>()?;
-        return Ok(json!({ "markdown": replace(markdown, &parsed)? }));
+        return Ok(json!({ "markdown": replace(markdown, &parsed, &DOCUMENT)? }));
     }
     for e in &list {
         if e.get("op").is_none() {
@@ -110,27 +132,40 @@ fn replacement(n: usize, entry: &Value) -> Result<Replace> {
     })
 }
 
-fn replace(text: &str, edits: &[Replace]) -> Result<String> {
+fn replace(text: &str, edits: &[Replace], within: &Within) -> Result<String> {
+    let Within { what, again } = within;
     let mut text = text.to_string();
     for (n, e) in edits.iter().enumerate() {
         let n = n + 1;
+        let start = beginning(&e.old);
         match occurrences(&text, &e.old) {
             0 => {
                 return Err(invalid(format!(
-                    "edit {n}: its old text is not found; copy it exactly as it is now, from \
-                     artifact_get"
+                    "edit {n}, whose old begins \"{start}\", is not found in {what} as it is \
+                     now, so none of the edits are made. {again}"
                 )));
             }
             1 => text = text.replacen(&e.old, &e.new, 1),
             k => {
                 return Err(invalid(format!(
-                    "edit {n}: its old text is found {k} times; include more of the text around \
-                     it, so it is found once"
+                    "edit {n}, whose old begins \"{start}\", is found {k} times in {what}, so \
+                     none of the edits are made. Take in more of the text around it, so it is \
+                     found once. {again}"
                 )));
             }
         }
     }
     Ok(text)
+}
+
+/// The first words of an old text, on one line, for naming the edit.
+fn beginning(old: &str) -> String {
+    const SHOWN: usize = 40;
+    let line = old.split_whitespace().collect::<Vec<_>>().join(" ");
+    match line.char_indices().nth(SHOWN) {
+        Some((cut, _)) => format!("{}...", line[..cut].trim_end()),
+        None => line,
+    }
 }
 
 fn occurrences(text: &str, old: &str) -> usize {
@@ -311,10 +346,65 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_page_edit_names_it_and_sends_back_to_the_page() {
+        let e = text(
+            "<h1>Thailand</h1>",
+            &json!([{ "old": "<img   src=\"niles-image:1\"\n class=\"hero\">", "new": "" }]),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            e.contains("edit 1, whose old begins \"<img src=\"niles-image:1\" class=\"hero\">\""),
+            "{e}"
+        );
+        assert!(e.contains("not found in the page"), "{e}");
+        assert!(e.contains("none of the edits are made"), "{e}");
+        assert!(e.contains("artifact_get with with_page: true"), "{e}");
+        assert!(e.contains("Do not write the page anew"), "{e}");
+
+        let e = text(
+            "<p>x</p><p>x</p>",
+            &json!([{ "old": "<p>x</p>", "new": "" }]),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(e.contains("found 2 times in the page"), "{e}");
+        assert!(e.contains("artifact_get with with_page: true"), "{e}");
+    }
+
+    #[test]
+    fn a_long_old_is_named_by_its_first_words() {
+        let old = "word ".repeat(20);
+        assert_eq!(
+            beginning(&old),
+            format!("{}...", "word ".repeat(8).trim_end())
+        );
+        assert_eq!(
+            beginning("é".repeat(41).as_str()),
+            format!("{}...", "é".repeat(40))
+        );
+        assert_eq!(beginning("short"), "short");
+    }
+
+    #[test]
+    fn a_refused_document_edit_sends_back_to_its_markdown() {
+        let e = content(
+            "document",
+            &json!({ "markdown": "pack" }),
+            &json!([{ "old": "passport", "new": "Passport" }]),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(e.contains("not found in the document"), "{e}");
+        assert!(e.contains("from its markdown"), "{e}");
+        assert!(!e.contains("with_page"), "{e}");
+    }
+
+    #[test]
     fn an_old_text_found_more_than_once_asks_for_more_of_it() {
         let e = text("x x x", &json!([{ "old": "x", "new": "y" }])).unwrap_err();
         assert!(e.to_string().contains("found 3 times"), "{e}");
-        assert!(e.to_string().contains("include more"), "{e}");
+        assert!(e.to_string().contains("more of the text around it"), "{e}");
     }
 
     #[test]

@@ -37,7 +37,8 @@ impl Tool for StartChange {
                 with what it needs from this conversation, because that run will not see \
                 it. Then answer in one sentence that you are making the change and will \
                 tell them when it is done. A small change you make yourself with \
-                artifact_edit; a new look is start_page_job's."
+                artifact_edit, and a change to its page with artifact_edit_page; a new \
+                design they ask for is start_page_job's."
                 .into(),
             parameters: json!({
                 "type": "object",
@@ -312,7 +313,8 @@ pub(super) fn change_prompts(
         format!(
             "\n\nIt has a page. Read it with artifact_get with with_page: true if the change \
              is to the page; change it with artifact_edit_page, replacing only what changes, \
-             or write a whole new one with artifact_set_page for a new layout.\n\n{}",
+             however much that is, and keep the rest as it is. Write a whole new one with \
+             artifact_set_page only if they asked for a new design in so many words.\n\n{}",
             page::HELP
         )
     } else {

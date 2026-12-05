@@ -15,7 +15,9 @@
 //! training plan gets one from the job that first writes it. Otherwise
 //! making one is a job of its own on an artifact that is there already
 //! (`start_page_job`), and never the coach's: a look after a run changes
-//! the data, which the page then draws.
+//! the data, which the page then draws. A page there is is changed by
+//! edits to its HTML, however big the change, so what the person changed
+//! before stays; it is written anew only for a new design they ask for.
 //!
 //! An artifact keeps pictures too, Niles's own copies of ones found on
 //! the web ([`pictures`]), which its content and its page name by id.
@@ -1519,21 +1521,36 @@ fn page_prompts(artifact: &Artifact, brief: &str, searching: Searching) -> (Stri
              needs the SearXNG add-on, which this house has not set up."
         }
     };
+    let how = if artifact.page.is_some() {
+        format!(
+            "It has a page already, and the person may have changed it bit by bit since it \
+             was made: keep all of that. Read it first with artifact_get on artifact {id}, \
+             with with_page: true, and begin from that page's HTML: make what the brief asks \
+             with artifact_edit_page on artifact {id}, replacing only what changes, in as \
+             many edits as it takes, however much that is, each with a short reason. If an \
+             edit is refused, the answer says which and why: read the page again and send \
+             the edits again. Write a whole new page with artifact_set_page only if the brief \
+             says they asked for a new design in so many words (start over, a whole new \
+             look, a new page).",
+            id = artifact.id,
+        )
+    } else {
+        format!(
+            "Read it first with artifact_get on artifact {id}. Then write the page and save \
+             it with artifact_set_page on artifact {id}, with a short reason; if it is \
+             refused, the answer says what to fix, so fix that and save again.",
+            id = artifact.id,
+        )
+    };
     let system = format!(
         "You are making a page for one person's {label} in the household Niles serves, in \
          the background. Nobody is waiting on you in a chat: take the time to do it well, \
-         and ask nothing, because nobody will answer. Read it first with artifact_get on \
-         artifact {id}, with with_page: true. Then write the page and save it with \
-         artifact_set_page on artifact {id}, with a short reason; if it is refused, the \
-         answer says what to fix, so fix that and save again. If it has a page and the \
-         brief asks for a change to it rather than a new one, make the change with \
-         artifact_edit_page instead, replacing only what changes. Then finish with one short \
+         and ask nothing, because nobody will answer. {how} Then finish with one short \
          sentence saying what you made.\n\nThe data it draws is {help}\n\n{}\n\n{DESIGN} \
          The pictures it keeps are listed by artifact_get; if the brief asks for pictures it \
          does not have, {}\n\nWrite any words on the page in the language of the {label}.",
         page::HELP,
         new_pictures,
-        id = artifact.id,
     );
     let prompt = format!(
         "Title: {title}\nSummary: {summary}\n\nWhat they asked the page to be, from the \
@@ -1646,15 +1663,19 @@ const PROMPT: &str = "\n\n# Saved for the person\n\nWhat the person will want to
     like.\n\nAn artifact can have a page as well: HTML that draws its data, shown in place \
     of its kind's own view. A trip or a training plan gets one from the job that first writes \
     it. Anything else only when the look matters: they ask for it to look nicer or different, \
-    or want something to show, so make no page unasked. For a page, or anything that rebuilds the page there is (a new layout, a \
-    calendar instead of a list), call start_page_job with the artifact's id and a brief of \
-    what they want, and answer in one sentence that it is being made. A small change to a \
-    page there is (a colour, a heading, a label) you make yourself: read it with \
-    artifact_get with with_page: true, then replace only what changes with \
-    artifact_edit_page. To take a page away when they ask, artifact_set_page with remove: \
-    true. The page draws the data, so a change to the data needs no new page.\n\nSomeone \
-    else in the household can share an artifact with \
-    the person: artifact_list has those too, with access edit (change it as you would their \
+    or want something to show, so make no page unasked. For an artifact with no page yet, \
+    call start_page_job with the artifact's id and a brief of what they want, and answer in \
+    one sentence that it is being made. Any change to a page there is, however big (a \
+    colour, a heading, an image moved beside the heading, a section laid out anew, a new \
+    style), you make yourself: read it with artifact_get with with_page: true, then replace \
+    only what changes with artifact_edit_page, in as many edits as it takes, so the rest of \
+    the page, their earlier changes included, stays as it is. If an edit is refused, read \
+    the page again and send the edits again; never make the page anew because an edit did \
+    not apply. A page there is goes to start_page_job only when they ask for a new design \
+    in so many words (\"start over\", \"a whole new look\", \"make a new page\"); say so in \
+    its brief. To take a page away when they ask, artifact_set_page with remove: true. The \
+    page draws the data, so a change to the data needs no new page.\n\nSomeone else in the \
+    household can share an artifact with the person: artifact_list has those too, with access edit (change it as you would their \
     own) or view (read only; say so if they ask for a change). When the person asks to share \
     one of their own (\"share the Thailand trip with Majse so she can edit it\", \"let Majse \
     see my plan\"), call artifact_share with the person as they named them; none stops \
@@ -2056,8 +2077,9 @@ impl Tool for SetPage {
                 description: "Take the page away from one of the asking person's artifacts, or \
                     one shared with them to edit, when they ask for that: the app shows the \
                     kind's own view again. The data is kept as it is, and it is a new version, \
-                    so it can be undone. A page is changed with artifact_edit_page, and a new \
-                    one made with start_page_job."
+                    so it can be undone. A page is changed with artifact_edit_page, however big \
+                    the change; a new one is start_page_job's only when there is none or they \
+                    ask for a new design."
                     .into(),
                 parameters: json!({
                     "type": "object",
@@ -2077,8 +2099,9 @@ impl Tool for SetPage {
                  a page, or a new page, or take it away (remove: true, back to the kind's own \
                  view). The data is kept as it \
                  is; the page is a new version, so it can be undone. Read the artifact with \
-                 artifact_get first, with with_page: true to change the page it has. reason \
-                 is for the list of versions (\"A page with the route day by day\"). {}",
+                 artifact_get first. A page it has already is changed with artifact_edit_page, \
+                 not written anew here, unless a new design was asked for. reason is for the \
+                 list of versions (\"A page with the route day by day\"). {}",
                 page::HELP
             ),
             parameters: json!({
@@ -2116,7 +2139,9 @@ impl Tool for SetPage {
             return Err(invalid(
                 TOOL,
                 "a whole page is written in the background, not in a chat: change the page \
-                 with artifact_edit_page, or make a new one with start_page_job",
+                 there is with artifact_edit_page, however big the change, after reading it \
+                 with artifact_get with with_page: true; start_page_job only for an artifact \
+                 with no page, or a new design they asked for",
             ));
         }
         let (change, fallback) = if remove {
@@ -2160,13 +2185,18 @@ impl Tool for StartPage {
         ToolDescriptor {
             name: "start_page_job".into(),
             description: "Make a page for one of the asking person's artifacts, or one shared \
-                with them to edit, in the background: when they ask for it to look nicer or \
-                different, for something to show, or for a new layout of the page it has. A \
-                page is HTML that draws the artifact's data, shown in place of its \
-                kind's own view; the data stays as it is. It returns at once; another run of \
-                you makes the page, and the person is told when it is there. brief is what \
-                they want it to look like, in their own words, because that run will not see \
-                this conversation. Then answer in one sentence that the page is being made."
+                with them to edit, in the background: when it has no page yet and they ask \
+                for it to look nicer or different, or for something to show. A page is HTML \
+                that draws the artifact's data, shown in place of its kind's own view; the \
+                data stays as it is. A change to a page there is, however big, is not this \
+                tool's: make it yourself with artifact_get (with_page: true) and \
+                artifact_edit_page. On an artifact with a page, call this only when they ask \
+                for a new design in so many words (\"start over\", \"a whole new look\"), \
+                and say that in the brief; otherwise the run changes the page there is. It \
+                returns at once; another run of you makes the page, and the person is told \
+                when it is there. brief is what they want it to look like, in their own \
+                words, because that run will not see this conversation. Then answer in one \
+                sentence that the page is being made."
                 .into(),
             parameters: json!({
                 "type": "object",
@@ -3812,6 +3842,8 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(e.contains("artifact_edit_page"), "{e}");
+        assert!(e.contains("however big"), "{e}");
+        assert!(e.contains("with_page: true"), "{e}");
         let still = f.store.get(MARK, id).await.unwrap().unwrap();
         assert_eq!((still.current_revision, still.page), (2, Some(1)));
         let removed = call(
@@ -3899,6 +3931,7 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(e.contains("not found"), "{e}");
+        assert!(e.contains("with_page: true"), "{e}");
         let e = call(
             &f,
             asking(MARK, None),
@@ -3908,7 +3941,10 @@ mod tests {
         .await
         .unwrap_err()
         .to_string();
-        assert!(e.contains("times") && e.contains("include more"), "{e}");
+        assert!(
+            e.contains("times") && e.contains("more of the text around it"),
+            "{e}"
+        );
         let e = call(
             &f,
             asking(MARK, None),
@@ -5798,7 +5834,61 @@ mod tests {
     }
 
     #[test]
-    fn the_chat_edits_small_changes_and_hands_big_ones_to_a_job() {
+    fn a_page_job_on_a_page_there_is_begins_from_it_and_edits_it() {
+        let mut paged = working("trip");
+        paged.page = Some(3);
+        let (system, _) = page_prompts(&paged, "the image right of the heading", Searching::Niles);
+        assert!(system.contains("begin from that page's HTML"), "{system}");
+        assert!(
+            system.contains("artifact_edit_page on artifact 7"),
+            "{system}"
+        );
+        assert!(system.contains("with_page: true"), "{system}");
+        assert!(
+            system.contains("artifact_set_page only if the brief says they asked for a new design"),
+            "{system}"
+        );
+
+        let (fresh, _) = page_prompts(&working("trip"), "nicer", Searching::Niles);
+        assert!(fresh.contains("artifact_set_page on artifact 7"), "{fresh}");
+        assert!(!fresh.contains("begin from that page"), "{fresh}");
+    }
+
+    #[test]
+    fn a_change_job_edits_the_page_and_writes_a_new_one_only_when_asked() {
+        let mut paged = working("trip");
+        paged.status = Status::Ready;
+        paged.page = Some(1);
+        let (system, _) = change::change_prompts(&paged, "Person: x", Searching::Niles);
+        assert!(system.contains("however much that is"), "{system}");
+        assert!(
+            system.contains("only if they asked for a new design"),
+            "{system}"
+        );
+        assert!(!system.contains("for a new layout"), "{system}");
+    }
+
+    #[tokio::test]
+    async fn page_tools_send_every_change_to_an_edit_and_only_a_new_design_to_a_job() {
+        let f = fixture(FakeRunner::doing(vec![]));
+        let start = StartPage(f.artifacts.clone()).descriptor().description;
+        assert!(start.contains("however big"), "{start}");
+        assert!(start.contains("artifact_edit_page"), "{start}");
+        assert!(start.contains("new design"), "{start}");
+        assert!(!start.contains("new layout"), "{start}");
+        let edit = edit::EditPage {
+            artifacts: f.artifacts.clone(),
+            only: None,
+        }
+        .descriptor()
+        .description;
+        assert!(edit.contains("however big"), "{edit}");
+        assert!(!edit.contains("small change"), "{edit}");
+        assert!(edit.contains("send the edits again"), "{edit}");
+    }
+
+    #[test]
+    fn the_chat_edits_every_page_change_and_hands_big_content_ones_to_a_job() {
         for phrase in [
             "artifact_edit",
             "artifact_edit_page",
@@ -5812,8 +5902,10 @@ mod tests {
             !PROMPT.contains("yourself with artifact_set_page"),
             "{PROMPT}"
         );
-        let (system, _) = page_prompts(&working("trip"), "x", Searching::Niles);
-        assert!(system.contains("artifact_edit_page"), "{system}");
+        for phrase in ["however big", "never make the page anew", "a new design"] {
+            assert!(PROMPT.contains(phrase), "PROMPT has no {phrase}");
+        }
+        assert!(!PROMPT.contains("rebuilds the page"), "{PROMPT}");
     }
 
     struct GatedChat {
