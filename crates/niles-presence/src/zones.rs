@@ -55,6 +55,9 @@ pub struct Zone {
     /// asking the boiler for some heat. A zone that is on and has
     /// reached its target is not.
     pub heating: bool,
+    /// How far open the valve is, 0 to 100. `None` when tado says
+    /// nothing about it or the valve is not answering.
+    pub heating_power: Option<f32>,
     /// Whether somebody has overridden the schedule.
     pub overridden: bool,
     /// When the override ends, when it ends by itself.
@@ -125,6 +128,7 @@ impl TadoSource {
             // have not seen than a dead valve.
             let reachable = state.link.as_ref().is_none_or(|l| l.state == "ONLINE");
             let heating = state.heating(reachable);
+            let heating_power = state.heating_power(reachable);
             zones.push(Zone {
                 room,
                 placed_by,
@@ -147,6 +151,7 @@ impl TadoSource {
                     .map(|t| t.celsius),
                 on: state.setting.power == "ON",
                 heating,
+                heating_power,
                 overridden: state.overlay.is_some(),
                 until: state
                     .overlay
@@ -326,17 +331,30 @@ struct ZoneState {
     activity_data_points: ActivityDataPoints,
 }
 
+/// How far open a valve has to be before the room counts as heating.
+///
+/// Not "above nothing": a valve at its target is often held a few
+/// percent open, and the tado app does not call that heating, so the
+/// flame stayed lit in two rooms the app said were idle.
+const HEATING_FROM_PERCENT: f32 = 10.0;
+
 impl ZoneState {
     /// Heating power above nothing, from a valve that is answering: an
     /// offline one goes on reporting the last power tado heard.
     fn heating(&self, reachable: bool) -> bool {
-        reachable
-            && self.setting.power == "ON"
+        self.setting.power == "ON"
             && self
-                .activity_data_points
-                .heating_power
-                .as_ref()
-                .is_some_and(|p| p.percentage > 0.0)
+                .heating_power(reachable)
+                .is_some_and(|p| p >= HEATING_FROM_PERCENT)
+    }
+
+    /// How far open the valve is, 0 to 100, when it is answering.
+    fn heating_power(&self, reachable: bool) -> Option<f32> {
+        self.activity_data_points
+            .heating_power
+            .as_ref()
+            .filter(|_| reachable)
+            .map(|p| p.percentage)
     }
 }
 
@@ -449,6 +467,21 @@ mod tests {
     #[test]
     fn a_zone_asking_for_heat_is_heating() {
         assert!(state_with("ON", 34.0, "ONLINE").heating(true));
+    }
+
+    #[test]
+    fn a_valve_held_a_little_open_is_not_heating() {
+        assert!(!state_with("ON", 4.0, "ONLINE").heating(true));
+        assert!(state_with("ON", 10.0, "ONLINE").heating(true));
+    }
+
+    #[test]
+    fn the_valve_opening_is_reported_only_from_a_valve_that_answers() {
+        assert_eq!(
+            state_with("ON", 4.0, "ONLINE").heating_power(true),
+            Some(4.0)
+        );
+        assert_eq!(state_with("ON", 4.0, "OFFLINE").heating_power(false), None);
     }
 
     #[test]

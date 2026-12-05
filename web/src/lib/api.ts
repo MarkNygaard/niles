@@ -736,6 +736,9 @@ export interface Zone {
   /** Whether the radiator is heating right now: on, answering, and
       asking for heat. A zone that has reached its target is not. */
   heating: boolean;
+  /** How far open the valve is, 0 to 100. Absent when tado says nothing
+      about it or the valve is not answering. */
+  heating_power: number | null;
   overridden: boolean;
   reachable: boolean;
   /**

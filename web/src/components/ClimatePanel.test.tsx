@@ -17,6 +17,7 @@ function zone(overrides: Partial<Zone> = {}): Zone {
     reachable: true,
     until: null,
     heating: false,
+    heating_power: null,
     placed_by: "name",
     ...overrides,
   };
@@ -209,5 +210,18 @@ describe("ClimatePanel", () => {
     setup(zone({ reachable: false, temperature: null, humidity: null }));
     expect(screen.getByText("Not answering")).toBeInTheDocument();
     expect(screen.queryByRole("slider")).toBeNull();
+  });
+});
+
+describe("the valve readout", () => {
+  it("says how far open the valve is while the heating is on", () => {
+    setup(zone({ on: true, target: 21, heating_power: 6.4 }));
+    expect(screen.getByText("Valve")).toBeInTheDocument();
+    expect(screen.getByText("6%")).toBeInTheDocument();
+  });
+
+  it("says nothing about the valve when the heating is off", () => {
+    setup(zone({ on: false, heating_power: 0 }));
+    expect(screen.queryByText("Valve")).not.toBeInTheDocument();
   });
 });
