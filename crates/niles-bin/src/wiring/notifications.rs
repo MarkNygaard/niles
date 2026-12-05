@@ -141,6 +141,8 @@ impl WyomingDelivery {
     /// Say `text` through the satellite in `room`: on its connection if
     /// it has one open, dialled otherwise. False when there is neither.
     async fn speak_in(&self, room_name: RoomName, text: &str) -> bool {
+        let said = self.piper.aloud(text);
+        let text = said.as_str();
         let peer = {
             let index = self.peer_index.lock().unwrap_or_else(|e| e.into_inner());
             index.get(&room_name).copied()

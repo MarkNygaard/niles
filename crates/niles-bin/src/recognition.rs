@@ -49,6 +49,15 @@ pub(crate) trait SpeakerIdentifier: Send + Sync {
     /// the card and nothing else.
     fn how_to_say(&self, speaker: &str) -> Option<String>;
 
+    /// How a speaker's name is written: what the assistant is told, so
+    /// what ends up in a reply, a page or the journal. Never the
+    /// respelling.
+    fn written_name(&self, speaker: &str) -> Option<String>;
+
+    /// Every respelled name, as (written, said), for what is about to be
+    /// read aloud.
+    fn respellings(&self) -> Vec<(String, String)>;
+
     /// How to address a speaker — "Sir" — when anybody has said.
     fn address_as(&self, speaker: &str) -> Option<String>;
 
@@ -62,6 +71,58 @@ pub(crate) trait SpeakerIdentifier: Send + Sync {
     /// "only answer voices I know" would answer nobody — including
     /// whoever wants to turn it back off.
     fn knows_anybody(&self) -> bool;
+}
+
+/// `text` as Piper should read it: each written name in `respellings`
+/// swapped for how it is said.
+///
+/// Whole words only, ignoring case, so "Majse's" is respelled and
+/// "Majsen" is left alone. Only ever applied to the copy that is
+/// synthesised; the text kept in the conversation keeps the real name.
+pub(crate) fn aloud(text: &str, respellings: &[(String, String)]) -> String {
+    let mut out = text.to_string();
+    for (written, said) in respellings {
+        out = swap_word(&out, written, said);
+    }
+    out
+}
+
+fn swap_word(text: &str, word: &str, with: &str) -> String {
+    let word: Vec<char> = word.chars().flat_map(char::to_lowercase).collect();
+    if word.is_empty() {
+        return text.to_string();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let starts_word = i == 0 || !chars[i - 1].is_alphanumeric();
+        if starts_word && let Some(len) = matches_at(&chars[i..], &word) {
+            let ends_word = chars.get(i + len).is_none_or(|c| !c.is_alphanumeric());
+            if ends_word {
+                out.push_str(with);
+                i += len;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// How many of `chars` spell `word` (already lowercase) from the start.
+fn matches_at(chars: &[char], word: &[char]) -> Option<usize> {
+    let mut lowered = Vec::with_capacity(word.len());
+    let mut taken = 0;
+    for c in chars {
+        if lowered.len() >= word.len() {
+            break;
+        }
+        lowered.extend(c.to_lowercase());
+        taken += 1;
+    }
+    (lowered == word).then_some(taken)
 }
 
 /// How much of a recording is the person who woke the satellite.
@@ -270,6 +331,16 @@ impl SpeakerIdentifier for EcapaIdentifier {
 
     fn how_to_say(&self, speaker: &str) -> Option<String> {
         self.read_matcher().how_to_say(speaker).map(str::to_string)
+    }
+
+    fn written_name(&self, speaker: &str) -> Option<String> {
+        self.read_matcher()
+            .written_name(speaker)
+            .map(str::to_string)
+    }
+
+    fn respellings(&self) -> Vec<(String, String)> {
+        self.read_matcher().respellings()
     }
 
     fn address_as(&self, speaker: &str) -> Option<String> {
@@ -578,6 +649,14 @@ mod identify_tests {
             None
         }
 
+        fn written_name(&self, _speaker: &str) -> Option<String> {
+            None
+        }
+
+        fn respellings(&self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+
         fn address_as(&self, _speaker: &str) -> Option<String> {
             None
         }
@@ -592,6 +671,36 @@ mod identify_tests {
     }
 
     const RATE: u32 = 100;
+
+    fn majse() -> Vec<(String, String)> {
+        vec![("Majse".into(), "Maisee".into())]
+    }
+
+    #[test]
+    fn a_respelled_name_is_said_as_respelled() {
+        assert_eq!(
+            aloud("Majse, your timer is done.", &majse()),
+            "Maisee, your timer is done."
+        );
+    }
+
+    #[test]
+    fn a_possessive_or_another_case_is_respelled_too() {
+        assert_eq!(
+            aloud("That's MAJSE's trip, and majse booked it.", &majse()),
+            "That's Maisee's trip, and Maisee booked it."
+        );
+    }
+
+    #[test]
+    fn a_longer_word_that_starts_with_the_name_is_left_alone() {
+        assert_eq!(aloud("Majsen and Kamajse", &majse()), "Majsen and Kamajse");
+    }
+
+    #[test]
+    fn nothing_respelled_leaves_the_text_as_it_was() {
+        assert_eq!(aloud("Good night, Mark.", &[]), "Good night, Mark.");
+    }
 
     fn seconds(n: usize) -> Vec<i16> {
         vec![0; RATE as usize * n]
@@ -649,6 +758,12 @@ mod identify_tests {
             }
             fn how_to_say(&self, _s: &str) -> Option<String> {
                 None
+            }
+            fn written_name(&self, _s: &str) -> Option<String> {
+                None
+            }
+            fn respellings(&self) -> Vec<(String, String)> {
+                Vec::new()
             }
             fn address_as(&self, _s: &str) -> Option<String> {
                 None

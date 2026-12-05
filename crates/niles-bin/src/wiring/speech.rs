@@ -1,11 +1,12 @@
 //! Speech in and out: the speech-to-text clients, Piper, and speaker enrollment.
 
+use crate::recognition::SpeakerIdentifier;
 use crate::vocabulary;
 use anyhow::Context;
 use niles_config::{Config, ConfigStore};
 use niles_stt::{ScribeClient, ScribeConfig, SttClient, WhisperClient, WhisperConfig};
 use niles_tts::{PiperClient, PiperConfig};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 /// Everything a speech-to-text client is built from, resolved.
@@ -188,9 +189,14 @@ pub(crate) fn build_piper_client(cfg: &Config) -> anyhow::Result<PiperClient> {
 /// as the effective config while every reply still went to the old one.
 /// Now `[tts]` is read for every synthesis and the client rebuilt when it
 /// differs. Without a store (a CLI subcommand) the startup config stands.
+///
+/// It also knows the household's respelled names, so whatever is read
+/// aloud through it says them as respelled: see [`LivePiper::aloud`].
 pub(crate) struct LivePiper {
     store: Option<Arc<ConfigStore>>,
     built: Mutex<Arc<PiperClient>>,
+    /// Set once recognition is up, which is after Piper is built.
+    names: OnceLock<Arc<dyn SpeakerIdentifier>>,
 }
 
 impl LivePiper {
@@ -198,7 +204,23 @@ impl LivePiper {
         Ok(Self {
             store,
             built: Mutex::new(Arc::new(build_piper_client(cfg)?)),
+            names: OnceLock::new(),
         })
+    }
+
+    /// Where the respelled names come from.
+    pub(crate) fn know_names(&self, identifier: Arc<dyn SpeakerIdentifier>) {
+        let _ = self.names.set(identifier);
+    }
+
+    /// `text` as it should be read aloud: every name somebody respelled
+    /// in "Say my name like" swapped for the respelling. Read fresh each
+    /// time, so a respelling saved in the app is said by the next reply.
+    pub(crate) fn aloud(&self, text: &str) -> String {
+        match self.names.get() {
+            Some(names) => crate::recognition::aloud(text, &names.respellings()),
+            None => text.to_string(),
+        }
     }
 
     pub(crate) fn current(&self) -> Arc<PiperClient> {

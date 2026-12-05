@@ -1048,11 +1048,14 @@ pub(crate) fn proposal_since(
 ///
 /// Only a voice the recogniser still has: a link to one since forgotten
 /// is nobody in particular.
+///
+/// By the written name. A respelling is for Piper, and handed to the
+/// model it came back in replies and pages as "Maisee" for Majse.
 pub(crate) fn typed_speaker(ctx: &DispatchCtx, speaker: Option<&str>) -> SpeakerContext {
     let (Some(slug), Some(id)) = (speaker, ctx.identifier.as_ref()) else {
         return SpeakerContext::Disabled;
     };
-    let Some(name) = id.how_to_say(slug) else {
+    let Some(name) = id.written_name(slug) else {
         return SpeakerContext::Disabled;
     };
     let (notes, birthday) = id.profile(slug);
