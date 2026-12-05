@@ -234,7 +234,7 @@ pub async fn reply(
             "toRecipients": recipients(&draft.to),
             "ccRecipients": recipients(&draft.cc),
         },
-        "comment": draft.body,
+        "comment": text_to_html(&draft.body),
     });
     send(
         http,
@@ -247,9 +247,64 @@ pub async fn reply(
     .map(|_| ())
 }
 
+/// Graph reads a reply's `comment` as HTML, where a bare line break is
+/// only a space: a draft written in paragraphs would arrive as one block.
+/// A blank line starts a paragraph and a single break stays a break.
+fn text_to_html(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    let mut paragraphs: Vec<Vec<String>> = vec![Vec::new()];
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            if paragraphs.last().is_some_and(|p| !p.is_empty()) {
+                paragraphs.push(Vec::new());
+            }
+        } else {
+            let escaped = line
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            if let Some(paragraph) = paragraphs.last_mut() {
+                paragraph.push(escaped);
+            }
+        }
+    }
+    let kept = paragraphs.iter().filter(|p| !p.is_empty());
+    kept.map(|p| format!("<p>{}</p>", p.join("<br>"))).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reply_keeps_its_paragraphs_and_lines() {
+        let text = "Hi,\n\nOur flight lands at 14:05.\nFlight: TG 911\n\n\nBest,\nMark\n";
+        assert_eq!(
+            text_to_html(text),
+            "<p>Hi,</p><p>Our flight lands at 14:05.<br>Flight: TG 911</p><p>Best,<br>Mark</p>"
+        );
+    }
+
+    #[test]
+    fn a_reply_written_with_windows_line_ends_keeps_them_too() {
+        assert_eq!(
+            text_to_html("One\r\nTwo\r\n\r\nThree"),
+            "<p>One<br>Two</p><p>Three</p>"
+        );
+    }
+
+    #[test]
+    fn a_reply_that_looks_like_html_is_sent_as_the_text_it_is() {
+        assert_eq!(
+            text_to_html("Fish & chips <b>tonight</b>?"),
+            "<p>Fish &amp; chips &lt;b&gt;tonight&lt;/b&gt;?</p>"
+        );
+    }
+
+    #[test]
+    fn an_empty_reply_is_empty() {
+        assert_eq!(text_to_html(" \n\n"), "");
+    }
 
     #[test]
     fn reads_a_message_graph_sent_as_text() {
