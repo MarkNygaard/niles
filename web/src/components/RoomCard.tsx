@@ -590,14 +590,14 @@ export function RoomCard({
             <button
               type="button"
               aria-label={`Heating in ${room.label}`}
-              title="Heating"
+              title={room.zone?.heating ? "Heating now" : "Heating"}
               onClick={() => {
                 setDraft(room.zone?.on ? (room.zone.target ?? null) : null);
                 setOpen("heating");
               }}
-              className={FOOT}
+              className={cn(FOOT, room.zone?.heating && "text-white")}
             >
-              <FlameGlyph className="size-6" />
+              <FlameGlyph className="size-6" filled={room.zone?.heating} />
             </button>
           )}
         </div>

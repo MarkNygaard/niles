@@ -42,6 +42,8 @@ pub struct ZoneDto {
     /// is not the same as zero.
     pub target: Option<f32>,
     pub on: bool,
+    /// Whether the radiator is heating right now.
+    pub heating: bool,
     /// Whether somebody has overridden the schedule.
     pub overridden: bool,
     pub reachable: bool,
@@ -103,6 +105,7 @@ pub async fn list_zones(State(state): State<AppState>) -> Result<Json<Vec<ZoneDt
                 humidity: z.humidity,
                 target: z.target,
                 on: z.on,
+                heating: z.heating,
                 overridden: z.overridden,
                 reachable: z.reachable,
                 until: z.until.map(|t| t.to_rfc3339()),

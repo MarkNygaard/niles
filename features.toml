@@ -1245,3 +1245,9 @@ id = "api-chat-pin"
 category = "api.write"
 summary = "PUT and DELETE /chat/conversations/{id}/pin pin a person's own conversation to the top of GET /chat/conversations"
 since_pr = 553
+
+[[feature]]
+id = "ui-room-card-heating-now"
+category = "ui.lighting"
+summary = "A room card's flame is filled while tado says that room's radiator is heating"
+since_pr = 556
