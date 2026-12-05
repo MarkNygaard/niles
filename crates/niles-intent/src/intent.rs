@@ -297,6 +297,11 @@ pub enum Intent {
     Stop,
     Cancel,
 
+    /// "never mind" / "forget it" / "cancel that": drop what Niles is in
+    /// the middle of answering. Its own words, because a bare "stop" and
+    /// "cancel" already belong to the timer, the alarm and the music.
+    NeverMind,
+
     /// "what's the weather" / "will it rain tomorrow" — the forecast for
     /// home, in a sentence.
     ///

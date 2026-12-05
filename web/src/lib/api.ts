@@ -2034,11 +2034,18 @@ export const api = {
     }),
   conversations: () => request<ConversationSummary[]>("/chat/conversations"),
   conversation: (id: number) => request<Conversation>(`/chat/conversations/${id}`),
-  sendChat: (text: string, target: ChatTarget = {}, files: File[] = []) => {
+  /** `signal` hangs up on the turn, which drops it on the server. */
+  sendChat: (
+    text: string,
+    target: ChatTarget = {},
+    files: File[] = [],
+    signal?: AbortSignal,
+  ) => {
     if (files.length === 0) {
       return request<SentChat>("/chat", {
         method: "POST",
         body: JSON.stringify({ text, ...target }),
+        signal,
       });
     }
     const form = new FormData();
@@ -2050,8 +2057,11 @@ export const api = {
     // No content-type of our own: the browser writes the boundary.
     // `request` spreads these headers over its JSON default, so an
     // empty object is what takes that default off.
-    return request<SentChat>("/chat", { method: "POST", headers: {}, body: form });
+    return request<SentChat>("/chat", { method: "POST", headers: {}, body: form, signal });
   },
+  /** Stop the caller's turn on the server too, past any proxy that keeps
+      going after the app hangs up. */
+  stopChat: () => request<{ stopped: number }>("/chat/stop", { method: "POST" }),
   answerProposal: (id: number, turn: number, save: boolean) =>
     request<{ reply: string }>(`/chat/conversations/${id}/proposal`, {
       method: "POST",

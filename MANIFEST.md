@@ -238,6 +238,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `browsing-in-the-chat` | While Niles browses, the reply being waited for shows the page live; a site that refuses automated browsers is said so | [#537](https://github.com/MarkNygaard/niles/pull/537) |
 | `browsing-live-view` | Watch Niles's browser live in the Niles panel, take it over and give it back; Niles hands it over on a CAPTCHA | [#534](https://github.com/MarkNygaard/niles/pull/534) |
 | `chat-attachments` | Attach photos and PDFs to a chat message by dragging, the paperclip or a paste; chips before sending, thumbnails after | [#449](https://github.com/MarkNygaard/niles/pull/449) |
+| `chat-stop` | A Stop button while Niles answers in the chat: the answer is dropped and the message goes back in the box | [#565](https://github.com/MarkNygaard/niles/pull/565) |
 | `ui-approval-link` | #/chat?approval= and an approval's id opens its card in the conversation, outlined, or in Approvals when it has none | [#485](https://github.com/MarkNygaard/niles/pull/485) |
 | `ui-approvals-history` | Approvals history in the panel and on My profile: each decided or lapsed, "Allowed once · 15:34", Show older | [#455](https://github.com/MarkNygaard/niles/pull/455) |
 | `ui-approvals-panel` | Approvals tab in Niles's panel: what needs review, folded with Details, answered there; a count on the tab | [#455](https://github.com/MarkNygaard/niles/pull/455) |
@@ -303,6 +304,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `tier-two-escalation` | Escalate a voice request to the Tier 2 LLM when Tier 0/1 cannot answer | [#87](https://github.com/MarkNygaard/niles/pull/87) |
 | `voice-acts-when-sure` | By voice, the model acts when it is sure and asks first when it isn't; a yes runs exactly what it asked about | [#545](https://github.com/MarkNygaard/niles/pull/545) |
 | `voice-hard-to-undo-asks` | By voice, a lock, an alarm or anything that unlocks or disarms is always asked about first, however sure the model is | [#545](https://github.com/MarkNygaard/niles/pull/545) |
+| `voice-never-mind` | "Niles, never mind" stops the answer that satellite is still working on | [#565](https://github.com/MarkNygaard/niles/pull/565) |
 | `light-all-brightness` | Set brightness for every light in a room simultaneously | [#25](https://github.com/MarkNygaard/niles/pull/25) |
 | `light-all-on-off` | Turn all lights in a room on or off at once | [#3](https://github.com/MarkNygaard/niles/pull/3) |
 | `light-all-temp` | Set color temperature for every light in a room simultaneously | [#72](https://github.com/MarkNygaard/niles/pull/72) |
@@ -356,6 +358,12 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 
 - unlock the front door
 - disarm the alarm
+
+### `voice-never-mind` — example phrasings
+
+- never mind
+- forget it
+- cancel that
 
 ### `light-all-brightness` — example phrasings
 

@@ -1,6 +1,7 @@
 //! A spoken turn from the satellite: transcription, timing, and handing it to dispatch.
 
 use crate::cli::VoiceDispatchArgs;
+use crate::dispatch::hearing::is_never_mind;
 use crate::dispatch::{DispatchCtx, handle_transcript};
 use crate::prompt::{
     SpeakerContext, build_capability_index, build_capability_loader, build_initial_device_index,
@@ -213,7 +214,11 @@ pub(crate) fn spawn_dispatch_task(
     let ctx = ctx.clone();
     let piper = piper.clone();
     let sender = sender.clone();
-    spawn_conversation_task(conversation, async move {
+    let place = ctx.voice_turns.place(session.from.ip());
+    let key = place.key();
+    let turns = ctx.voice_turns.clone();
+    let task = spawn_conversation_task(conversation, async move {
+        let place = place;
         let follow_up = session.follow_up;
         let from = session.from;
         let mut asked = false;
@@ -318,7 +323,17 @@ pub(crate) fn spawn_dispatch_task(
                 _ => None,
             };
             let dispatch_started = Instant::now();
-            let say = if follow_up && answering.is_none() {
+            // Before the gates, like stopping an alarm: dropping an answer
+            // nobody wants any more is never the harm a gate is for.
+            let dropped = !follow_up
+                && is_never_mind(&text)
+                && ctx.voice_turns.stop_others(place.key().0, place.id) > 0;
+            if dropped {
+                tracing::info!("[{peer}] never mind: stopped the turn before");
+            }
+            let say = if dropped {
+                Some(crate::response::never_mind())
+            } else if follow_up && answering.is_none() {
                 None
             } else {
                 keep_waiting(
@@ -416,6 +431,7 @@ pub(crate) fn spawn_dispatch_task(
         ctx.hush.finish(from, asked).await;
         tokio::time::sleep(conversation_hold(playing, asked && !playing.is_zero())).await;
     });
+    turns.started(key, task.abort_handle());
 }
 
 /// At a satellite's wake word, quiet the room's speakers for what is
@@ -662,6 +678,7 @@ pub(crate) async fn voice_dispatch(args: VoiceDispatchArgs) -> anyhow::Result<()
         skill_store,
         home: Arc::new(cfg.home.clone()),
         captures: None,
+        voice_turns: Arc::default(),
         // The same store the tool registry above resolves "open"
         // against: a voice Open here must not answer a different
         // level than a set_blinds call in this same process.

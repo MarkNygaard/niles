@@ -803,10 +803,15 @@ pub async fn send(
         (None, true) => Where::New,
         (None, false) => Where::Latest,
     };
-    chat.reply(&who, speaker.as_deref(), text, uploads, into)
-        .await
-        .map(Json)
-        .map_err(|e| failed(StatusCode::SERVICE_UNAVAILABLE, e))
+    // Raced against its Stop: the losing reply is dropped mid-way, the
+    // assistant's process with it, and nothing of the turn is kept.
+    let mut turn = state.chat_turns.begin(&who);
+    tokio::select! {
+        reply = chat.reply(&who, speaker.as_deref(), text, uploads, into) => {
+            reply.map(Json).map_err(|e| failed(StatusCode::SERVICE_UNAVAILABLE, e))
+        }
+        () = turn.stopped() => Err(crate::chat_turns::stopped_failure()),
+    }
 }
 
 /// `POST /chat/dictation` — a recording in, its words out.
@@ -968,6 +973,10 @@ mod tests {
             attachments: Vec<Upload>,
             into: Where,
         ) -> Result<Reply, String> {
+            // A turn that would never end but for its Stop.
+            if text == "think forever" {
+                std::future::pending::<()>().await;
+            }
             *self.uploads.lock().unwrap() = attachments;
             *self.last_where.lock().unwrap() = Some(into);
             let mut all = self.conversations.lock().unwrap();
@@ -1204,6 +1213,42 @@ mod tests {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+
+    #[tokio::test]
+    async fn stop_ends_a_running_turn_and_keeps_nothing_of_it() {
+        let app = app(Some(Arc::new(Echo::default())));
+        let running = {
+            let app = app.clone();
+            tokio::spawn(async move {
+                send(&app, "POST", Some(json!({ "text": "think forever" }))).await
+            })
+        };
+        // Until the turn has begun, there is nothing to stop.
+        let mut stopped = 0;
+        for _ in 0..100 {
+            let (status, body) = call(&app, "POST", "/chat/stop", None).await;
+            assert_eq!(status, StatusCode::OK);
+            stopped = body["stopped"].as_u64().unwrap();
+            if stopped > 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(stopped, 1);
+        let (status, body) = running.await.unwrap();
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"], "stopped");
+        let (_, list) = call(&app, "GET", "/chat/conversations", None).await;
+        assert_eq!(list, json!([]));
+    }
+
+    #[tokio::test]
+    async fn stop_with_nothing_running_stops_nothing() {
+        let app = app(Some(Arc::new(Echo::default())));
+        let (status, body) = call(&app, "POST", "/chat/stop", None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["stopped"], 0);
     }
 
     #[tokio::test]

@@ -175,13 +175,30 @@ export function ChatPage() {
     Record<string, Pick<ShownTurn, "fallback" | "fallback_from">>
   >({});
 
+  // The message being answered, to hang up on when it is stopped.
+  const inflight = useRef<AbortController | null>(null);
   const send = useMutation({
-    mutationFn: ({ text, files, to }: { text: string; files: File[]; to: number | null }) =>
-      api.sendChat(text, to === null ? { new: true } : { conversation_id: to }, files),
-    onSuccess: (
-      { reply, via, fallback, fallback_from, conversation_id, attachments },
-      { text: said, to },
-    ) => {
+    mutationFn: ({
+      text,
+      files,
+      to,
+      signal,
+    }: {
+      text: string;
+      files: File[];
+      to: number | null;
+      signal: AbortSignal;
+    }) =>
+      api
+        .sendChat(text, to === null ? { new: true } : { conversation_id: to }, files, signal)
+        // Stopped: no answer, and no error either.
+        .catch((e: unknown) => {
+          if (signal.aborted) return null;
+          throw e;
+        }),
+    onSuccess: (sent, { text: said, to }) => {
+      if (!sent) return;
+      const { reply, via, fallback, fallback_from, conversation_id, attachments } = sent;
       const now = new Date().toISOString();
       const turn = {
         at: now,
@@ -508,7 +525,21 @@ export function ChatPage() {
           giveBack.error?.message ??
           conversation.error?.message
         }
-        onSend={(text, files) => send.mutate({ text, files, to: current })}
+        onSend={(text, files) => {
+          const controller = new AbortController();
+          inflight.current = controller;
+          send.mutate({ text, files, to: current, signal: controller.signal });
+        }}
+        onStop={
+          send.isPending && send.variables.to === current
+            ? () => {
+                inflight.current?.abort();
+                // Past a proxy that keeps going after the hang-up; a
+                // failure here leaves the hang-up to do it.
+                void api.stopChat().catch(() => undefined);
+              }
+            : undefined
+        }
         onNew={startNew}
         onOpenPanel={() => setPanelOpen((open) => !open)}
         avatarRef={avatar}
