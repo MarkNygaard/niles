@@ -1320,7 +1320,8 @@ export interface Memory {
     A new one starts after five minutes of quiet. */
 export interface ConversationSummary {
   id: number;
-  /** The first thing said, shortened by the server. */
+  /** The name given in the list, or else the first thing said,
+      shortened by the server. */
   title: string;
   started_at: string;
   last_at: string;
@@ -2102,6 +2103,12 @@ export const api = {
     request<void>(`/chat/conversations/${id}/pin`, { method: "PUT" }),
   unpinConversation: (id: number) =>
     request<void>(`/chat/conversations/${id}/pin`, { method: "DELETE" }),
+  /** An empty title gives back the automatic one. */
+  renameConversation: (id: number, title: string) =>
+    request<void>(`/chat/conversations/${id}/title`, {
+      method: "PUT",
+      body: JSON.stringify({ title }),
+    }),
   dictate: (audio: Blob) =>
     request<{ text: string }>("/chat/dictation", {
       method: "POST",

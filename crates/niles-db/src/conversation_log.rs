@@ -229,6 +229,22 @@ impl PostgresConversationLog {
         .await
     }
 
+    /// Give one of the person's conversations a new title. Later turns
+    /// never touch it, since `append` writes the title only on insert.
+    /// False when there was none of theirs by that id.
+    pub async fn rename(&self, person: &str, id: i64, title: &str) -> Result<bool, String> {
+        self.ensure_schema().await?;
+        let updated =
+            sqlx::query("update conversation_log set title = $3 where id = $1 and person = $2")
+                .bind(id)
+                .bind(person)
+                .bind(title)
+                .execute(&self.pool)
+                .await
+                .map_err(|e| self.storage(e))?;
+        Ok(updated.rows_affected() == 1)
+    }
+
     async fn update_one(&self, person: &str, id: i64, sql: &'static str) -> Result<bool, String> {
         self.ensure_schema().await?;
         let updated = sqlx::query(sql)

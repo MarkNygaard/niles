@@ -1,6 +1,13 @@
-import { useState } from "react";
-import { Mic, Pin, PinOff, SquarePen, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Ellipsis, Mic, Pencil, Pin, PinOff, SquarePen, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ConversationSummary } from "@/lib/api";
 import { relativeTime } from "@/lib/skills";
@@ -17,7 +24,12 @@ export interface ConversationListProps {
   onDelete: (id: number) => Promise<unknown>;
   /** Pin it to the top of the list (`true`) or let it go back (`false`). */
   onPin: (id: number, pinned: boolean) => Promise<unknown>;
+  /** Name it. An empty title gives back the automatic one. */
+  onRename: (id: number, title: string) => Promise<unknown>;
 }
+
+/** The longest name the server takes. */
+export const TITLE_CHARS = 60;
 
 /**
  * The person's past conversations with Niles, spoken and typed: the
@@ -32,8 +44,13 @@ export function ConversationList({
   onNew,
   onDelete,
   onPin,
+  onRename,
 }: ConversationListProps) {
   const [confirming, setConfirming] = useState<ConversationSummary>();
+  const [renaming, setRenaming] = useState<number>();
+  // Rename was picked from a row's menu: the menu closing must not put
+  // the focus back on its button, or the field would lose it at once.
+  const renamePicked = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
 
@@ -88,23 +105,35 @@ export function ConversationList({
   const recent = conversations?.filter((c) => !c.pinned_at) ?? [];
 
   const item = (c: ConversationSummary) => (
-    <li key={c.id} className="flex items-center gap-1">
-      <button
-        type="button"
-        aria-current={c.id === current ? "true" : undefined}
-        onClick={() => onPick(c.id)}
-        className={cn(row, c.id === current && "bg-muted")}
-      >
-        <span className="block truncate text-sm">{c.title}</span>
-        <span className="text-muted-foreground flex items-center gap-1 text-xs">
-          {c.spoken && (
-            <span role="img" aria-label="Said to a satellite" className="inline-flex">
-              <Mic className="size-3" aria-hidden />
-            </span>
-          )}
-          {relativeTime(c.last_at)} · {c.turns === 1 ? "1 turn" : `${c.turns} turns`}
-        </span>
-      </button>
+    <li key={c.id} className="flex min-h-13 items-center gap-1">
+      {renaming === c.id ? (
+        <TitleField
+          title={c.title}
+          onDone={(title) => {
+            setRenaming(undefined);
+            if (title !== undefined && title !== c.title) {
+              void onRename(c.id, title).catch(() => undefined);
+            }
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          aria-current={c.id === current ? "true" : undefined}
+          onClick={() => onPick(c.id)}
+          className={cn(row, c.id === current && "bg-muted")}
+        >
+          <span className="block truncate text-sm">{c.title}</span>
+          <span className="text-muted-foreground flex items-center gap-1 text-xs">
+            {c.spoken && (
+              <span role="img" aria-label="Said to a satellite" className="inline-flex">
+                <Mic className="size-3" aria-hidden />
+              </span>
+            )}
+            {relativeTime(c.last_at)} · {c.turns === 1 ? "1 turn" : `${c.turns} turns`}
+          </span>
+        </button>
+      )}
       <Button
         variant="ghost"
         size="icon"
@@ -114,15 +143,37 @@ export function ConversationList({
       >
         {c.pinned_at ? <PinOff /> : <Pin />}
       </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Delete"
-        onClick={() => setConfirming(c)}
-        className="text-muted-foreground shrink-0"
-      >
-        <Trash2 />
-      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon" className="text-muted-foreground shrink-0" />}
+          aria-label="More"
+        >
+          <Ellipsis />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-36"
+          finalFocus={() => {
+            const picked = renamePicked.current;
+            renamePicked.current = false;
+            return !picked;
+          }}
+        >
+          <DropdownMenuItem
+            onClick={() => {
+              renamePicked.current = true;
+              setRenaming(c.id);
+            }}
+          >
+            <Pencil />
+            Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onClick={() => setConfirming(c)}>
+            <Trash2 />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
   );
 
@@ -162,6 +213,54 @@ export function ConversationList({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * A row's title as a field, focused with the text selected. Enter or
+ * leaving it saves; Escape gives up. `onDone` gets the trimmed title, or
+ * undefined when nothing is to be saved.
+ */
+function TitleField({
+  title,
+  onDone,
+}: {
+  title: string;
+  onDone: (title: string | undefined) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  // Enter or Escape has answered: the blur that follows must not again.
+  const done = useRef(false);
+  const finish = (title: string | undefined) => {
+    if (done.current) return;
+    done.current = true;
+    onDone(title);
+  };
+
+  useEffect(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+
+  return (
+    <Input
+      ref={input}
+      aria-label="Conversation name"
+      defaultValue={title}
+      maxLength={TITLE_CHARS}
+      className="mx-1 h-9 min-w-0 flex-1"
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(e.currentTarget.value.trim());
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(undefined);
+        }
+      }}
+      onBlur={(e) => finish(e.currentTarget.value.trim())}
+    />
   );
 }
 

@@ -392,6 +392,20 @@ export function ChatPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: LIST }),
   });
 
+  const rename = useMutation({
+    mutationFn: ({ id, title }: { id: number; title: string }) =>
+      api.renameConversation(id, title),
+    // The new name at once, so the old one doesn't come back for the
+    // moment the list takes. An emptied one waits for the server's.
+    onMutate: ({ id, title }) => {
+      if (!title) return;
+      queryClient.setQueryData<ConversationSummary[]>(LIST, (all) =>
+        all?.map((c) => (c.id === id ? { ...c, title } : c)),
+      );
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: LIST }),
+  });
+
   const startNew = () => {
     stopFollowing();
     setChosen(null);
@@ -423,6 +437,7 @@ export function ChatPage() {
           onNew={startNew}
           onDelete={(id) => remove.mutateAsync(id)}
           onPin={(id, pinned) => pin.mutateAsync({ id, pinned })}
+          onRename={(id, title) => rename.mutateAsync({ id, title })}
         />
       ),
     },

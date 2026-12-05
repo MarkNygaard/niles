@@ -101,6 +101,12 @@ pub trait Chat: Send + Sync {
     /// order. False when there was none by that id.
     async fn pin(&self, who: &str, speaker: Option<&str>, id: i64, pin: Pin) -> bool;
 
+    /// Give one of theirs a new title, already trimmed and at most
+    /// [`TITLE_CHARS`] long. An empty one gives back the automatic title,
+    /// made again from the first thing said. False when there was none
+    /// by that id.
+    async fn rename(&self, who: &str, speaker: Option<&str>, id: i64, title: &str) -> bool;
+
     /// The person added the login a card in conversation `id` asked for,
     /// through `POST /me/logins`. Only its id comes here. The card says
     /// so, and the conversation carries on with the model told the
@@ -441,6 +447,17 @@ pub struct Summary {
     pub pinned_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
+/// How long a conversation's title may be: the automatic one is the
+/// first thing said, cut at a word near this; a name given in the app is
+/// refused past it.
+pub const TITLE_CHARS: usize = 60;
+
+/// `PUT /chat/conversations/{id}/title`'s body.
+#[derive(Deserialize)]
+pub struct Rename {
+    pub title: String,
+}
+
 /// Pin a conversation to the top of the list, or put it back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pin {
@@ -759,6 +776,36 @@ async fn set_pin(
     }
 }
 
+/// `PUT /chat/conversations/{id}/title` — name it. An empty title gives
+/// back the automatic one.
+pub async fn rename(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<Rename>, JsonRejection>,
+) -> Result<StatusCode, Failure> {
+    let chat = chat(&state)?;
+    let Json(body) = body.map_err(|_| {
+        failed(
+            StatusCode::BAD_REQUEST,
+            "the body must be {\"title\": \"…\"}".into(),
+        )
+    })?;
+    let title = body.title.trim();
+    if title.chars().count() > TITLE_CHARS {
+        return Err(failed(
+            StatusCode::BAD_REQUEST,
+            format!("a title is at most {TITLE_CHARS} characters"),
+        ));
+    }
+    let (who, speaker) = caller(&state, &headers);
+    if chat.rename(&who, speaker.as_deref(), id, title).await {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(failed(StatusCode::NOT_FOUND, "no such conversation".into()))
+    }
+}
+
 /// `POST /chat` — say something, and get Niles's answer.
 ///
 /// Two body shapes: the usual JSON, and `multipart/form-data` carrying
@@ -1069,6 +1116,19 @@ mod tests {
             theirs
         }
 
+        async fn rename(&self, who: &str, _speaker: Option<&str>, id: i64, title: &str) -> bool {
+            let mut all = self.conversations.lock().unwrap();
+            let Some((_, c)) = all.iter_mut().find(|(w, c)| w == who && c.id == id) else {
+                return false;
+            };
+            c.title = if title.is_empty() {
+                c.turns[0].said.clone()
+            } else {
+                title.to_string()
+            };
+            true
+        }
+
         async fn conversation(
             &self,
             who: &str,
@@ -1342,6 +1402,70 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
         let (status, _) = call(&app, "DELETE", "/chat/conversations/99/pin", None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn a_conversation_is_renamed_and_an_empty_name_gives_the_automatic_one_back() {
+        let app = app(Some(Arc::new(Echo::default())));
+        let (_, reply) = send(&app, "POST", Some(json!({ "text": "hello" }))).await;
+        let id = reply["conversation_id"].as_i64().unwrap();
+        let title = format!("/chat/conversations/{id}/title");
+
+        let (status, _) = call(
+            &app,
+            "PUT",
+            &title,
+            Some(json!({ "title": "  Greetings " })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, list) = call(&app, "GET", "/chat/conversations", None).await;
+        assert_eq!(list[0]["title"], "Greetings");
+
+        let (status, _) = call(&app, "PUT", &title, Some(json!({ "title": "   " }))).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (_, list) = call(&app, "GET", "/chat/conversations", None).await;
+        assert_eq!(list[0]["title"], "hello");
+    }
+
+    #[tokio::test]
+    async fn renaming_a_conversation_that_is_not_theirs_is_not_found() {
+        let app = app(Some(Arc::new(Echo::default())));
+        let (status, _) = call(
+            &app,
+            "PUT",
+            "/chat/conversations/99/title",
+            Some(json!({ "title": "Mine" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn a_name_longer_than_sixty_characters_is_refused() {
+        let app = app(Some(Arc::new(Echo::default())));
+        let (_, reply) = send(&app, "POST", Some(json!({ "text": "hello" }))).await;
+        let id = reply["conversation_id"].as_i64().unwrap();
+        let title = format!("/chat/conversations/{id}/title");
+
+        let (status, _) = call(
+            &app,
+            "PUT",
+            &title,
+            Some(json!({ "title": "é".repeat(61) })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = call(
+            &app,
+            "PUT",
+            &title,
+            Some(json!({ "title": "é".repeat(60) })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _) = call(&app, "PUT", &title, Some(json!({ "name": "x" }))).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]
