@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.0](https://github.com/MarkNygaard/niles/compare/v0.12.0...v0.13.0) (2026-12-05)
+
+
+### Features
+
+* **web:** your own menu, and artifacts on it from the share menu (NIL-103) ([#562](https://github.com/MarkNygaard/niles/issues/562)) ([afc62a9](https://github.com/MarkNygaard/niles/commit/afc62a9c1b34f742c6b4f0afd41aa842cc72b181))
+
+
+### Fixes
+
+* **web:** a favicon made for the browser tab, rounded with transparent corners (NIL-100) ([#560](https://github.com/MarkNygaard/niles/issues/560)) ([62d531c](https://github.com/MarkNygaard/niles/commit/62d531ceb496039d62e6472bcb8b98f950c45428))
+* **web:** no sideways scrolling on a phone, and the chat's end stays in view when the keyboard closes (NIL-102) ([#561](https://github.com/MarkNygaard/niles/issues/561)) ([e7141b8](https://github.com/MarkNygaard/niles/commit/e7141b81acfdf444b08142b2505a874961d0903a))
+* **web:** on a phone the chat's field starts one line tall and the Niles avatar is a little smaller (NIL-101) ([#559](https://github.com/MarkNygaard/niles/issues/559)) ([13ad1b7](https://github.com/MarkNygaard/niles/commit/13ad1b7dcb7f52b828112356e151a15542c45f95))
+
 ## [0.12.0](https://github.com/MarkNygaard/niles/compare/v0.11.0...v0.12.0) (2026-12-05)
 
 
