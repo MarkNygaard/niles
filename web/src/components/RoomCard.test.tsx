@@ -358,6 +358,7 @@ function zone(): Zone {
     overridden: false,
     reachable: true,
     until: null,
+    heating: false,
     placed_by: "paired",
   };
 }
@@ -401,6 +402,20 @@ describe("RoomCard footer", () => {
   ])("has a button for each thing in a room with %s", (_, devices, heated, buttons) => {
     card(devices, heated);
     expect(footer()).toEqual(buttons);
+  });
+
+  it("fills the flame while the room's heating is running", () => {
+    const [room] = roomsOf([light("ceiling", true)], [{ ...zone(), heating: true }]);
+    render(
+      <RoomCard
+        room={room}
+        onSetRoom={vi.fn()}
+        onSetLight={vi.fn()}
+        onSetBlinds={vi.fn()}
+        onSetZone={vi.fn()}
+      />,
+    );
+    expect(footer()).toEqual(["Lights", "Heating now"]);
   });
 
   it("opens a sheet of only the blinds from the Blinds button", () => {

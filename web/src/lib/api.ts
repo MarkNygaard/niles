@@ -729,6 +729,9 @@ export interface Zone {
   humidity: number | null;
   target: number | null;
   on: boolean;
+  /** Whether the radiator is heating right now: on, answering, and
+      asking for heat. A zone that has reached its target is not. */
+  heating: boolean;
   overridden: boolean;
   reachable: boolean;
   /**

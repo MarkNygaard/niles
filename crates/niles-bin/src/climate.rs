@@ -282,6 +282,7 @@ mod tests {
             humidity: None,
             target,
             on: target.is_some(),
+            heating: false,
             overridden: false,
             until: None,
             reachable: true,

@@ -51,6 +51,10 @@ pub struct Zone {
     pub target: Option<f32>,
     /// Whether it is heating at all.
     pub on: bool,
+    /// Whether the radiator is heating right now: on, reachable, and
+    /// asking the boiler for some heat. A zone that is on and has
+    /// reached its target is not.
+    pub heating: bool,
     /// Whether somebody has overridden the schedule.
     pub overridden: bool,
     /// When the override ends, when it ends by itself.
@@ -120,6 +124,7 @@ impl TadoSource {
             // zone that answered at all is likelier to be a shape we
             // have not seen than a dead valve.
             let reachable = state.link.as_ref().is_none_or(|l| l.state == "ONLINE");
+            let heating = state.heating(reachable);
             zones.push(Zone {
                 room,
                 placed_by,
@@ -141,6 +146,7 @@ impl TadoSource {
                     .filter(|_| state.setting.power == "ON")
                     .map(|t| t.celsius),
                 on: state.setting.power == "ON",
+                heating,
                 overridden: state.overlay.is_some(),
                 until: state
                     .overlay
@@ -316,6 +322,22 @@ struct ZoneState {
     link: Option<Link>,
     #[serde(rename = "sensorDataPoints", default)]
     sensor_data_points: SensorDataPoints,
+    #[serde(rename = "activityDataPoints", default)]
+    activity_data_points: ActivityDataPoints,
+}
+
+impl ZoneState {
+    /// Heating power above nothing, from a valve that is answering: an
+    /// offline one goes on reporting the last power tado heard.
+    fn heating(&self, reachable: bool) -> bool {
+        reachable
+            && self.setting.power == "ON"
+            && self
+                .activity_data_points
+                .heating_power
+                .as_ref()
+                .is_some_and(|p| p.percentage > 0.0)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -352,6 +374,13 @@ struct SensorDataPoints {
     inside_temperature: Option<Celsius>,
     #[serde(default)]
     humidity: Option<Percentage>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct ActivityDataPoints {
+    /// How hard the valve is open, 0 to 100.
+    #[serde(rename = "heatingPower", default)]
+    heating_power: Option<Percentage>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -404,6 +433,39 @@ mod tests {
                 .and_then(|t| t.expiry)
                 .is_some()
         );
+    }
+
+    fn state_with(power: &str, heating_power: f32, link: &str) -> ZoneState {
+        serde_json::from_str(&format!(
+            r#"{{
+                "setting": {{"type":"HEATING","power":"{power}","temperature":{{"celsius":21.0}}}},
+                "link": {{"state":"{link}"}},
+                "activityDataPoints": {{"heatingPower": {{"type":"PERCENTAGE","percentage":{heating_power}}}}}
+            }}"#
+        ))
+        .expect("parses")
+    }
+
+    #[test]
+    fn a_zone_asking_for_heat_is_heating() {
+        assert!(state_with("ON", 34.0, "ONLINE").heating(true));
+    }
+
+    #[test]
+    fn a_zone_that_reached_its_target_is_not_heating() {
+        assert!(!state_with("ON", 0.0, "ONLINE").heating(true));
+    }
+
+    #[test]
+    fn an_offline_valve_is_not_said_to_be_heating() {
+        assert!(!state_with("ON", 34.0, "OFFLINE").heating(false));
+    }
+
+    #[test]
+    fn a_zone_that_says_nothing_about_power_is_not_heating() {
+        let state: ZoneState =
+            serde_json::from_str(r#"{"setting":{"type":"HEATING","power":"ON"}}"#).expect("parses");
+        assert!(!state.heating(true));
     }
 
     #[test]

@@ -256,6 +256,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | `ui-web-search-addon` | Web search (SearXNG) as an add-on: its address saved in the app, its status, a Test of web and image search, Remove | [#451](https://github.com/MarkNygaard/niles/pull/451) |
 | `ui-installable` | Install the dashboard to a phone's Home Screen as an app | [#179](https://github.com/MarkNygaard/niles/pull/179) |
 | `ui-room-card-blinds` | A room card with lights and blinds has separate Lights and Blinds buttons beside Heating, each opening its own sheet | [#404](https://github.com/MarkNygaard/niles/pull/404) |
+| `ui-room-card-heating-now` | A room card's flame is filled while tado says that room's radiator is heating | [#556](https://github.com/MarkNygaard/niles/pull/556) |
 | `ui-room-dashboard` | Web dashboard of every room, switching a whole room or one light | [#178](https://github.com/MarkNygaard/niles/pull/178) |
 | `ui-room-hidden` | Hide a room from the dashboard's grid in Settings → Rooms; voice, rules, the API and the house's counts still reach it | [#404](https://github.com/MarkNygaard/niles/pull/404) |
 | `ui-notifications-bell` | The bell counts what is unread, 9+ over nine, live; opening the page reads what is on it, and every bell of yours clears | [#483](https://github.com/MarkNygaard/niles/pull/483) |

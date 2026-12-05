@@ -16,6 +16,7 @@ function zone(overrides: Partial<Zone> = {}): Zone {
     overridden: true,
     reachable: true,
     until: null,
+    heating: false,
     placed_by: "name",
     ...overrides,
   };
