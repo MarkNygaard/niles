@@ -1628,6 +1628,14 @@ mod system_prompt_tests {
             Some(speaker.to_string())
         }
 
+        fn written_name(&self, speaker: &str) -> Option<String> {
+            Some(speaker.to_string())
+        }
+
+        fn respellings(&self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+
         fn address_as(&self, _speaker: &str) -> Option<String> {
             None
         }

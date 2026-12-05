@@ -399,7 +399,7 @@ pub(crate) fn spawn_dispatch_task(
                     &piper.current(),
                     &sender,
                     peer,
-                    &say,
+                    &piper.aloud(&say),
                     &ctx.speakers,
                     &ctx.satellites,
                     listen,
@@ -570,6 +570,9 @@ pub(crate) async fn voice_dispatch(args: VoiceDispatchArgs) -> anyhow::Result<()
     let identifier = recogniser
         .clone()
         .map(|r| r as Arc<dyn crate::recognition::SpeakerIdentifier>);
+    if let Some(id) = &identifier {
+        piper.know_names(id.clone());
+    }
     if let Some(roster) = recogniser {
         profile::register(&mut tools, roster);
     }

@@ -241,7 +241,11 @@ impl CommentaryOutput {
             return Err(SpeechOutputError::Failed);
         };
         let work = async {
-            let synthesis = (self.piper.current().synthesize(text, None).await)
+            let synthesis = (self
+                .piper
+                .current()
+                .synthesize(&self.piper.aloud(text), None)
+                .await)
                 .map_err(|_| SpeechOutputError::Failed)?;
             let (pcm, format) =
                 wav_to_pcm(&synthesis.audio_wav).map_err(|_| SpeechOutputError::Failed)?;
