@@ -355,6 +355,7 @@ async fn a_ui_asset_is_public_but_an_api_route_of_the_same_shape_is_not() {
     // look static" — so a route added later is still behind the gate.
     let app = app_allowing(ONE_PERSON, None);
     assert_eq!(send(&app, get("/icon-192.png")).await.0, StatusCode::OK);
+    assert_eq!(send(&app, get("/favicon.ico")).await.0, StatusCode::OK);
     assert_eq!(
         send(&app, get("/assets/there-is-no-such-file.js")).await.0,
         StatusCode::UNAUTHORIZED,
