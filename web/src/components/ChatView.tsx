@@ -361,7 +361,11 @@ export function ChatView({
             <Bubble from="niles">
               {/* Replies come as markdown — bold, lists, a link —
                   where what the person typed is shown as typed. */}
-              <Markdown source={turn.reply} breaks className="gap-2 text-base leading-normal sm:text-sm" />
+              <Markdown
+                source={turn.reply}
+                breaks
+                className="gap-2 text-[17px] leading-normal sm:text-[15px]"
+              />
             </Bubble>
             {(turn.by || turn.fallback) && <Credit turn={turn} />}
             {turn.artifacts?.map((card) => (
@@ -577,7 +581,9 @@ export function ChatView({
                     : "Message Niles"
               }
               aria-label="Message Niles"
-              className="max-h-40 px-3 pt-3"
+              // The messages' size, and never under 16px in a hand:
+              // smaller, iOS zooms in when the field is tapped.
+              className="max-h-40 px-3 pt-3 text-[17px] sm:text-[15px] md:text-[15px]"
             />
             <InputGroupAddon align="block-end" className="justify-between">
               {/* On iOS this offers Photo Library, Take Photo and Choose
@@ -701,9 +707,9 @@ function Bubble({ from, children }: { from: "you" | "niles"; children: React.Rea
   return (
     <div
       className={cn(
-        // A size up in a hand, where the chat is read at arm's length
-        // and the field below is already 16px (smaller, iOS zooms in).
-        "max-w-[85%] rounded-3xl px-4 py-2.5 text-base sm:text-sm",
+        // iPhone's own body size in a hand, as messages apps use, where
+        // the chat is read at arm's length; a size down on a computer.
+        "max-w-[85%] rounded-3xl px-4 py-2.5 text-[17px] leading-normal sm:text-[15px]",
         // What was typed is shown as typed, line breaks and all; a
         // reply's lines are its markdown's business.
         from === "you"
