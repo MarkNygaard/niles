@@ -270,6 +270,7 @@ describe("ChatView", () => {
 
   describe("the end of the conversation", () => {
     let grow = () => {};
+    let watched: { target: Element; options?: ResizeObserverOptions }[] = [];
     const handlers = { onSend: vi.fn(), onNew: vi.fn(), onOpenPanel: vi.fn(), onAnswer: vi.fn() };
 
     afterEach(() => {
@@ -280,13 +281,16 @@ describe("ChatView", () => {
     // A conversation taller than the screen, with the list's resizes in
     // the test's hands: jsdom lays nothing out.
     function show(scrollTop: number) {
+      watched = [];
       vi.stubGlobal(
         "ResizeObserver",
         class {
           constructor(changed: () => void) {
             grow = changed;
           }
-          observe() {}
+          observe(target: Element, options?: ResizeObserverOptions) {
+            watched.push({ target, options });
+          }
           unobserve() {}
           disconnect() {}
         },
@@ -312,6 +316,13 @@ describe("ChatView", () => {
       const root = show(1200);
       grow();
       expect(root.scrollTo).toHaveBeenLastCalledWith({ top: 2300 });
+    });
+
+    it("watches the room left for the tab bar, which comes back as the keyboard goes", () => {
+      show(1200);
+      // Its change is in padding, which only the border box shows.
+      const spacer = watched.find((w) => w.target.getAttribute("aria-hidden") === "true");
+      expect(spacer?.options).toEqual({ box: "border-box" });
     });
 
     it("leaves the person where they are when they scrolled up to read", () => {
