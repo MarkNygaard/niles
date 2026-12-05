@@ -1238,10 +1238,10 @@ since_pr = 545
 id = "ui-chat-pin-conversation"
 category = "ui.chat"
 summary = "Pin a conversation in the Niles panel and it stays on top under Pinned, kept however many new ones start"
-since_pr = 552
+since_pr = 553
 
 [[feature]]
 id = "api-chat-pin"
 category = "api.write"
 summary = "PUT and DELETE /chat/conversations/{id}/pin pin a person's own conversation to the top of GET /chat/conversations"
-since_pr = 552
+since_pr = 553
