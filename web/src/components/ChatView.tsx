@@ -241,11 +241,12 @@ export function ChatView({
   // The newest message is the one worth seeing. `#root` is what scrolls,
   // and only `#root` is moved: `scrollIntoView` also scrolls the window,
   // which on iOS pans the screen under the keyboard and starts it and
-  // Safari correcting each other.
+  // Safari correcting each other. Another conversation opens at its end
+  // too, even one with as many turns as the last.
   useEffect(() => {
     const root = document.getElementById("root");
     root?.scrollTo?.({ top: root.scrollHeight });
-  }, [turns.length, pending]);
+  }, [conversationId, turns.length, pending]);
 
   // A notification's link: its card in the middle of the screen, once,
   // when it is first drawn. Only `#root` is moved, as above.

@@ -325,6 +325,23 @@ describe("ChatView", () => {
       expect(spacer?.options).toEqual({ box: "border-box" });
     });
 
+    it("opens another conversation at its newest message, even one as long", () => {
+      const root = document.body.appendChild(
+        Object.assign(document.createElement("div"), { id: "root" }),
+      );
+      root.scrollTo = vi.fn();
+      Object.defineProperty(root, "scrollHeight", { configurable: true, value: 2000 });
+      const { rerender } = render(
+        <ChatView conversationId={1} turns={[turn("hi", "Good evening.")]} {...handlers} />,
+        { container: root },
+      );
+      vi.mocked(root.scrollTo).mockClear();
+      rerender(
+        <ChatView conversationId={2} turns={[turn("lights off", "Done.")]} {...handlers} />,
+      );
+      expect(root.scrollTo).toHaveBeenLastCalledWith({ top: 2000 });
+    });
+
     it("leaves the person where they are when they scrolled up to read", () => {
       const root = show(300);
       grow();
