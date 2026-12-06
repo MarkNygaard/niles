@@ -619,7 +619,7 @@ pub(crate) async fn voice_dispatch(args: VoiceDispatchArgs) -> anyhow::Result<()
         tv: tv.clone(),
         speech_arbiter: speech_arbiter.clone(),
     });
-    notifications.set_delivery(wyoming_delivery);
+    notifications.set_delivery(wyoming_delivery.clone());
     let notifications = Arc::new(notifications);
     niles_tools::register_notification_tools(&mut tools, notifications.clone());
 
@@ -700,6 +700,7 @@ pub(crate) async fn voice_dispatch(args: VoiceDispatchArgs) -> anyhow::Result<()
         logins: Arc::new(crate::browsing::Logins::new(None)),
         browsing: None,
         artifacts: None,
+        speak_later: Some(wyoming_delivery.clone()),
     };
 
     // Keep the device index in sync so Tier-0 device-name matchers

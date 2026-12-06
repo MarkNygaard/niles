@@ -115,7 +115,7 @@ impl niles_notifications::NotificationDelivery for WyomingDelivery {
             tracing::warn!("nothing to say {text:?} through: no satellite is set up for {room:?}");
             return niles_notifications::TransportOutcome::Failed;
         }
-        aggregate_rooms(&rooms, |room| self.speak_in(room, text)).await
+        aggregate_rooms(&rooms, |room| self.speak_in(room, text, None)).await
     }
 }
 
@@ -140,12 +140,21 @@ pub(crate) fn announcement_rooms(
 impl WyomingDelivery {
     /// Say `text` through the satellite in `room`: on its connection if
     /// it has one open, dialled otherwise. False when there is neither.
-    async fn speak_in(&self, room_name: RoomName, text: &str) -> bool {
+    /// `not_on` is a connection that is closing, which is dialled past.
+    pub(crate) async fn speak_in(
+        &self,
+        room_name: RoomName,
+        text: &str,
+        not_on: Option<SocketAddr>,
+    ) -> bool {
         let said = self.piper.aloud(text);
         let text = said.as_str();
         let peer = {
             let index = self.peer_index.lock().unwrap_or_else(|e| e.into_inner());
-            index.get(&room_name).copied()
+            index
+                .get(&room_name)
+                .copied()
+                .filter(|peer| Some(*peer) != not_on)
         };
         let (peer, push_to) = room_route(&self.satellites, peer, &room_name);
         // No live connection is the *normal* case for anything

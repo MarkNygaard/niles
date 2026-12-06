@@ -630,7 +630,7 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         tv: tv.clone(),
         speech_arbiter: speech_arbiter.clone(),
     });
-    notifications.set_delivery(wyoming_delivery);
+    notifications.set_delivery(wyoming_delivery.clone());
     let notifications = Arc::new(notifications);
 
     let speech_manager = if let Some(runtime) = &plugin_runtime {
@@ -1091,6 +1091,7 @@ pub(crate) async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         logins: login_cards,
         browsing: Some(browsing.clone()),
         artifacts: artifacts.clone(),
+        speak_later: Some(wyoming_delivery.clone()),
     };
     // The API is already up; from here on the chat has something to
     // answer with.

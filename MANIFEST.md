@@ -306,6 +306,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 | --- | --- | --- |
 | `tier-two-escalation` | Escalate a voice request to the Tier 2 LLM when Tier 0/1 cannot answer | [#87](https://github.com/MarkNygaard/niles/pull/87) |
 | `voice-acts-when-sure` | By voice, the model acts when it is sure and asks first when it isn't; a yes runs exactly what it asked about | [#545](https://github.com/MarkNygaard/niles/pull/545) |
+| `voice-hands-off-to-assistant` | A spoken question the assistant must answer gets a holding line at once; the answer is said by that satellite later | [#577](https://github.com/MarkNygaard/niles/pull/577) |
 | `voice-hard-to-undo-asks` | By voice, a lock, an alarm or anything that unlocks or disarms is always asked about first, however sure the model is | [#545](https://github.com/MarkNygaard/niles/pull/545) |
 | `voice-never-mind` | "Niles, never mind" stops the answer that satellite is still working on | [#565](https://github.com/MarkNygaard/niles/pull/565) |
 | `light-all-brightness` | Set brightness for every light in a room simultaneously | [#25](https://github.com/MarkNygaard/niles/pull/25) |
@@ -356,6 +357,11 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 - yes
 - no
 - go ahead
+
+### `voice-hands-off-to-assistant` — example phrasings
+
+- what's in my inbox?
+- what does the newest mail from the school say?
 
 ### `voice-hard-to-undo-asks` — example phrasings
 
