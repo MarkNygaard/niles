@@ -85,6 +85,11 @@ pub(crate) async fn run_tool_calling_chat_with_messages(
     if let Some(name) = exclude_tool {
         llm_tools.retain(|t| t.name != name);
     }
+    // Not in the registry, so the assistant is never offered a way to
+    // ask itself.
+    if hand_off.contains(&crate::dispatch::later::ASK_THE_ASSISTANT) {
+        llm_tools.push(crate::dispatch::later::ask_the_assistant_tool());
+    }
     if let Some(asking) = asking {
         asking.offer(&mut llm_tools, registry);
     }
@@ -521,6 +526,95 @@ mod chat_loop_tests {
         );
         assert!(trace.is_empty(), "nothing was run");
         assert_eq!(fake.captured_requests().len(), 1);
+    }
+
+    fn offered(request: &ChatRequest) -> Vec<String> {
+        request
+            .tools
+            .iter()
+            .flatten()
+            .map(|t| t.name.clone())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn what_needs_the_assistant_is_handed_to_it() {
+        let ask = crate::dispatch::later::ASK_THE_ASSISTANT;
+        let fake = FakeChat::new(vec![ChatResponse {
+            content: None,
+            tool_calls: vec![ToolCall {
+                id: "a".into(),
+                name: ask.into(),
+                arguments: json!({}),
+            }],
+            finish_reason: FinishReason::ToolCalls,
+        }]);
+        let messages = vec![Message::User {
+            content: "what's in my inbox?".into(),
+        }];
+        let (outcome, trace) = run_tool_calling_chat_with_messages(
+            &fake,
+            &ToolRegistry::new(),
+            messages,
+            5,
+            None,
+            &[ask],
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(outcome, LoopOutcome::HandOff { ref tool } if tool == ask));
+        assert!(trace.is_empty());
+        assert_eq!(offered(&fake.captured_requests()[0]), [ask]);
+    }
+
+    #[tokio::test]
+    async fn the_fast_model_still_answers_what_it_can() {
+        let ask = crate::dispatch::later::ASK_THE_ASSISTANT;
+        let fake = FakeChat::new(vec![ChatResponse {
+            content: Some("It's 14 degrees.".into()),
+            tool_calls: vec![],
+            finish_reason: FinishReason::Stop,
+        }]);
+        let messages = vec![Message::User {
+            content: "how warm is it outside?".into(),
+        }];
+        let (outcome, _) = run_tool_calling_chat_with_messages(
+            &fake,
+            &ToolRegistry::new(),
+            messages,
+            5,
+            None,
+            &[ask],
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(matches!(outcome, LoopOutcome::Done(ref said) if said == "It's 14 degrees."));
+    }
+
+    #[tokio::test]
+    async fn the_hand_off_is_offered_only_when_asked_for() {
+        let fake = FakeChat::new(vec![ChatResponse {
+            content: Some("Done.".into()),
+            tool_calls: vec![],
+            finish_reason: FinishReason::Stop,
+        }]);
+        let messages = vec![Message::User {
+            content: "what's in my inbox?".into(),
+        }];
+        run_tool_calling_chat_with_messages(
+            &fake,
+            &ToolRegistry::new(),
+            messages,
+            5,
+            None,
+            &[],
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(offered(&fake.captured_requests()[0]).is_empty());
     }
 
     #[tokio::test]
