@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/MarkNygaard/niles/compare/v0.14.1...v0.15.0) (2026-12-06)
+
+
+### Features
+
+* **niles-bin:** a spoken question the fast model can't handle goes to the assistant, answered later ([#577](https://github.com/MarkNygaard/niles/issues/577)) ([f201a90](https://github.com/MarkNygaard/niles/commit/f201a9005fafbdfc60e4e931e513c9aafe9d5097))
+
+
+### Fixes
+
+* **web:** coming back to the chat opens it at the newest message (NIL-110) ([#575](https://github.com/MarkNygaard/niles/issues/575)) ([3f8245e](https://github.com/MarkNygaard/niles/commit/3f8245e936d2db7ca7fba18feaafe5e422bb09c2))
+
 ## [0.14.1](https://github.com/MarkNygaard/niles/compare/v0.14.0...v0.14.1) (2026-12-06)
 
 
