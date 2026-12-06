@@ -117,11 +117,17 @@ export function App() {
   useReloadOnNewBuild(restart.data?.build?.commit);
   const settingsDot = settingsDotFor(restart.data, update.data);
 
+  const pages = pluginPages(plugins.data ?? []);
+  const screen = screenFor(route, pages);
+
   // A new page starts at its top. `#root` is what scrolls, not the
-  // document — see globals.css.
+  // document — see globals.css. A page that owns its bottom scrolls
+  // itself: the chat opens at its newest message, and this effect runs
+  // after the chat's own, so it would undo that.
+  const ownsBottom = Boolean(screen.ownsBottom);
   useEffect(() => {
-    document.getElementById("root")?.scrollTo(0, 0);
-  }, [route]);
+    if (!ownsBottom) document.getElementById("root")?.scrollTo(0, 0);
+  }, [route, ownsBottom]);
 
   // A page loaded while Niles was already on its way down waits with
   // the rest.
@@ -169,8 +175,6 @@ export function App() {
 
   const email = auth.data?.signed_in_as ?? undefined;
   const avatarUrl = auth.data?.avatar_url ?? undefined;
-  const pages = pluginPages(plugins.data ?? []);
-  const screen = screenFor(route, pages);
   const layout =
     config.isPending || own.settling
       ? undefined
