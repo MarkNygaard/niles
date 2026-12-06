@@ -20,6 +20,20 @@ const KNOWN_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 /// Niles's own tiers, and means nothing to anybody else.
 const HIDDEN: &[&str] = &[crate::escalate::ESCALATE_TOOL_NAME];
 
+/// How long a tool's answer may be, in characters, before Claude Code
+/// saves it to a file and shows the agent only a preview and the file's
+/// path. Its own default is 50,000 characters, whatever
+/// `MAX_MCP_OUTPUT_TOKENS` says. Niles's runs have no `Read` tool, so
+/// an answer saved to a file is lost. This is Claude Code's ceiling
+/// for the annotation, so nothing Niles answers goes to a file sooner
+/// than it has to. `artifact_get` with a whole page is the largest
+/// answer; a test in `niles-bin` checks it still fits.
+pub const MAX_RESULT_CHARS: usize = 500_000;
+
+/// Where Claude Code reads [`MAX_RESULT_CHARS`] from, on each tool in
+/// `tools/list`.
+const MAX_RESULT_META: &str = "anthropic/maxResultSizeChars";
+
 /// Answer one JSON-RPC message, offering the tools of every registry in
 /// `registries`; a name in more than one is the first one's. `None` for
 /// a notification, which gets no reply.
@@ -69,6 +83,7 @@ fn list(registries: &[&ToolRegistry]) -> Value {
                 "name": t.name,
                 "description": t.description,
                 "inputSchema": t.parameters,
+                "_meta": { MAX_RESULT_META: MAX_RESULT_CHARS },
             })
         })
         .collect();
@@ -183,6 +198,22 @@ mod tests {
             .collect();
         assert_eq!(names, vec!["echo"]);
         assert!(reply["result"]["tools"][0]["inputSchema"].is_object());
+    }
+
+    #[tokio::test]
+    async fn every_tool_may_answer_at_length_without_going_to_a_file() {
+        let reply = ask("tools/list", json!({})).await;
+        assert_eq!(
+            reply["result"]["tools"][0]["_meta"]["anthropic/maxResultSizeChars"],
+            MAX_RESULT_CHARS
+        );
+    }
+
+    #[test]
+    fn the_answer_limit_is_one_claude_code_honours() {
+        // Claude Code clamps the annotation to 500,000 characters.
+        const CLAUDE_CODE_CEILING: usize = 500_000;
+        const { assert!(MAX_RESULT_CHARS <= CLAUDE_CODE_CEILING) };
     }
 
     #[tokio::test]

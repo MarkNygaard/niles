@@ -28,6 +28,7 @@ pub mod tracking;
 mod training_plan;
 mod trip;
 
+pub use document::MAX_CHARS as DOCUMENT_MAX_CHARS;
 pub use error::{Error, Result};
 pub use images::{Image, ImageData, NewImage};
 pub use kinds::{Kind, Preview, PreviewLine, Style};

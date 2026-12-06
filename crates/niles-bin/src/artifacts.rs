@@ -3644,6 +3644,67 @@ mod tests {
     const PAGE: &str =
         "<ul id=l></ul><script>niles.onData(function(d){l.textContent=d.markdown})</script>";
 
+    /// `text` repeated to just under `limit` bytes.
+    fn filled(text: &str, limit: usize) -> String {
+        text.repeat(limit / text.len())
+    }
+
+    #[tokio::test]
+    async fn the_largest_artifact_get_answer_reaches_claude_code_whole() {
+        let f = fixture(FakeRunner::doing(vec![]));
+        let markdown = filled(
+            "- [ ] the \"night market\" in Chiang Mai, then the ferry to Koh Tao\n",
+            niles_artifacts::DOCUMENT_MAX_CHARS,
+        );
+        let id = call(
+            &f,
+            asking(MARK, Some(1)),
+            "artifact_create",
+            json!({
+                "kind": "document",
+                "title": "Thailand Trip",
+                "summary": "Two weeks",
+                "content": { "markdown": markdown },
+            }),
+        )
+        .await
+        .unwrap()["id"]
+            .as_i64()
+            .unwrap();
+        let html = filled(
+            "<div class=\"day\" style=\"padding:8px\"><h3>Day</h3><p>Ferry to Koh Tao, \
+             then the \"night market\".</p></div>\n",
+            niles_artifacts::page::MAX_BYTES,
+        );
+        approvals::ASKER
+            .scope(
+                asking(MARK, None),
+                f.artifacts.page_tools(id).execute(&niles_llm::ToolCall {
+                    id: String::new(),
+                    name: "artifact_set_page".into(),
+                    arguments: json!({ "id": id, "html": html, "reason": "A page" }),
+                }),
+            )
+            .await
+            .unwrap();
+
+        let got = call(
+            &f,
+            asking(MARK, None),
+            "artifact_get",
+            json!({ "id": id, "with_page": true }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(got["page_html"], html.trim_end(), "the whole page");
+        // As the MCP server sends it: the answer's JSON as one text.
+        let sent = got.to_string().chars().count();
+        assert!(
+            sent <= niles_tools::mcp::MAX_RESULT_CHARS,
+            "{sent} characters would go to a file Claude Code can't read"
+        );
+    }
+
     #[tokio::test]
     async fn a_page_is_set_read_back_kept_through_an_update_and_taken_away() {
         let f = fixture(FakeRunner::doing(vec![]));
