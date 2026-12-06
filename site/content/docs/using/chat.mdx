@@ -26,8 +26,16 @@ subscription and are set up under **Settings → Add-ons**, in **Assistants
 & tools**. A change takes effect with the next message.
 
 Under a reply from an assistant you see **Claude** or **ChatGPT**. If the
-assistant failed, Niles's own model answers instead, and the reply says
-which assistant it went without and why.
+assistant failed before it got started, for example because its sign-in
+ran out, Niles's own model answers instead, and the reply says which
+assistant it went without and why.
+
+If the assistant failed after it had started looking things up, Niles's
+own model doesn't answer in its place: it hasn't seen what the assistant
+found, so it would only guess. The reply says so instead: "Niles ran out
+of steps looking into this. Ask again, or narrow the question." Before
+that, Claude gets one more turn to answer from what it has found so far,
+so a long search usually still ends in an answer.
 
 Spoken commands mostly keep Niles's own model, because it answers
 faster. By voice, the assistant only gets requests to make or change

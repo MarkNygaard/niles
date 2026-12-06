@@ -152,6 +152,29 @@ describe("ChatView", () => {
     expect(screen.getByText(/Answered without Claude — Claude Code has no token/)).toBeInTheDocument();
   });
 
+  it("shows an assistant that gave up mid-research plainly, with no fallback note", () => {
+    const gaveUp = "Niles ran out of steps looking into this. Ask again, or narrow the question.";
+    renderChat({ turns: [turn("neck pillows on Amazon?", gaveUp)] });
+    expect(screen.getByText(gaveUp)).toBeInTheDocument();
+    expect(screen.queryByText(/Answered without/)).toBeNull();
+    expect(screen.queryByText(/duration_api_ms/)).toBeNull();
+  });
+
+  it("says why Claude did not answer, in plain words", () => {
+    renderChat({
+      turns: [
+        turn("hi", "Good evening.", {
+          fallback: "Claude Code could not answer: it stopped (error_during_execution)",
+        }),
+      ],
+    });
+    expect(
+      screen.getByText(
+        "Answered without Claude — Claude Code could not answer: it stopped (error_during_execution)",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("says when ChatGPT wrote a reply", () => {
     renderChat({ turns: [turn("hi", "Good evening.", { by: "chatgpt" })] });
     expect(screen.getByText("ChatGPT")).toBeInTheDocument();
@@ -323,6 +346,23 @@ describe("ChatView", () => {
       // Its change is in padding, which only the border box shows.
       const spacer = watched.find((w) => w.target.getAttribute("aria-hidden") === "true");
       expect(spacer?.options).toEqual({ box: "border-box" });
+    });
+
+    it("opens another conversation at its newest message, even one as long", () => {
+      const root = document.body.appendChild(
+        Object.assign(document.createElement("div"), { id: "root" }),
+      );
+      root.scrollTo = vi.fn();
+      Object.defineProperty(root, "scrollHeight", { configurable: true, value: 2000 });
+      const { rerender } = render(
+        <ChatView conversationId={1} turns={[turn("hi", "Good evening.")]} {...handlers} />,
+        { container: root },
+      );
+      vi.mocked(root.scrollTo).mockClear();
+      rerender(
+        <ChatView conversationId={2} turns={[turn("lights off", "Done.")]} {...handlers} />,
+      );
+      expect(root.scrollTo).toHaveBeenLastCalledWith({ top: 2000 });
     });
 
     it("leaves the person where they are when they scrolled up to read", () => {
