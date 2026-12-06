@@ -152,6 +152,29 @@ describe("ChatView", () => {
     expect(screen.getByText(/Answered without Claude — Claude Code has no token/)).toBeInTheDocument();
   });
 
+  it("shows an assistant that gave up mid-research plainly, with no fallback note", () => {
+    const gaveUp = "Niles ran out of steps looking into this. Ask again, or narrow the question.";
+    renderChat({ turns: [turn("neck pillows on Amazon?", gaveUp)] });
+    expect(screen.getByText(gaveUp)).toBeInTheDocument();
+    expect(screen.queryByText(/Answered without/)).toBeNull();
+    expect(screen.queryByText(/duration_api_ms/)).toBeNull();
+  });
+
+  it("says why Claude did not answer, in plain words", () => {
+    renderChat({
+      turns: [
+        turn("hi", "Good evening.", {
+          fallback: "Claude Code could not answer: it stopped (error_during_execution)",
+        }),
+      ],
+    });
+    expect(
+      screen.getByText(
+        "Answered without Claude — Claude Code could not answer: it stopped (error_during_execution)",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("says when ChatGPT wrote a reply", () => {
     renderChat({ turns: [turn("hi", "Good evening.", { by: "chatgpt" })] });
     expect(screen.getByText("ChatGPT")).toBeInTheDocument();

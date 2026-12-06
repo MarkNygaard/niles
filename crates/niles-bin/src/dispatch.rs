@@ -680,8 +680,10 @@ pub(crate) fn assistant_on(ctx: &DispatchCtx) -> bool {
 ///
 /// `None` sends the turn on to `[llm]` as if there were no assistant: a
 /// subscription that has lapsed, a sign-in that has run out or a run
-/// that timed out costs the quality of the answer, not the answer.
-/// Callers with files must not let that happen: a fast model that
+/// that timed out costs the quality of the answer, not the answer. A
+/// run that failed after it had used its tools does not: a guess in
+/// place of its research is worse than saying it could not finish
+/// ([`gave_up`]). Callers with files must not let that happen: a fast model that
 /// cannot see a picture answering about it is worse than no answer.
 pub(crate) async fn ask_assistant(
     ctx: &DispatchCtx,
@@ -766,6 +768,18 @@ pub(crate) async fn ask_assistant(
                 note_chat(|n| n.via = Some(chosen.via()));
                 return Some(reply);
             }
+            if let Some(said) = gave_up(&e, thread) {
+                tracing::warn!(
+                    "[{peer}] {name} gave up after {ms}ms ({e:#}); no [llm] guess in its place"
+                );
+                // Files keep their chips and show why, as any other
+                // failure with files does.
+                if !attachments.is_empty() {
+                    note_chat(|n| n.fallback = Some((chosen.via(), said)));
+                    return None;
+                }
+                return Some(said);
+            }
             tracing::warn!("[{peer}] {name} could not answer after {ms}ms ({e:#}); using [llm]");
             note_chat(|n| {
                 n.fallback = Some((chosen.via(), format!("{name} could not answer: {e:#}")));
@@ -773,6 +787,31 @@ pub(crate) async fn ask_assistant(
             None
         }
     }
+}
+
+/// What Niles says when the assistant failed while it was looking into
+/// something: what it had found is lost with it, and the fast model in
+/// its place would guess. `None` for a run that failed before it used a
+/// tool (no token, Claude Code not there, a crash at the start), which
+/// falls back to the fast model as before.
+fn gave_up(e: &anyhow::Error, thread: &conversation::Thread) -> Option<String> {
+    let out_of_steps = e.downcast_ref::<crate::claude_code::OutOfSteps>().is_some();
+    if !out_of_steps && e.downcast_ref::<assistant::Researched>().is_none() {
+        return None;
+    }
+    if !matches!(thread, conversation::Thread::Chat(_)) {
+        return Some(later::COULD_NOT.to_string());
+    }
+    let what = if out_of_steps {
+        "ran out of steps"
+    } else if e.downcast_ref::<assistant::TimedOut>().is_some() {
+        "ran out of time"
+    } else {
+        "couldn't finish"
+    };
+    Some(format!(
+        "Niles {what} looking into this. Ask again, or narrow the question."
+    ))
 }
 
 /// Teach Niles a voice from the sentence that introduced it.
@@ -1158,5 +1197,64 @@ mod reply_log_tests {
         );
         // Any other turn's reply is logged whole, as before.
         assert_eq!(logged_reply("Done.", &[called("set_device")]), "Done.");
+    }
+}
+
+#[cfg(test)]
+mod gave_up_tests {
+    use super::gave_up;
+    use crate::assistant::{Researched, TimedOut};
+    use crate::claude_code::OutOfSteps;
+    use crate::conversation::Thread;
+    use std::time::Duration;
+
+    fn chat() -> Thread {
+        Thread::Chat("mark@example.com".into())
+    }
+
+    #[test]
+    fn out_of_steps_in_the_chat_says_so_plainly() {
+        let e = anyhow::Error::new(OutOfSteps).context(Researched);
+        assert_eq!(
+            gave_up(&e, &chat()).unwrap(),
+            "Niles ran out of steps looking into this. Ask again, or narrow the question."
+        );
+    }
+
+    #[test]
+    fn out_of_time_after_research_says_so_plainly() {
+        let e = anyhow::Error::new(TimedOut(Duration::from_secs(60))).context(Researched);
+        assert_eq!(
+            gave_up(&e, &chat()).unwrap(),
+            "Niles ran out of time looking into this. Ask again, or narrow the question."
+        );
+    }
+
+    #[test]
+    fn another_failure_after_research_is_no_guess_either() {
+        let e = anyhow::anyhow!("it stopped (error_during_execution)").context(Researched);
+        let said = gave_up(&e, &chat()).unwrap();
+        assert!(
+            said.starts_with("Niles couldn't finish looking into this."),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_failure_before_any_tool_falls_back_as_before() {
+        let timed_out = anyhow::Error::new(TimedOut(Duration::from_secs(60)));
+        assert!(gave_up(&timed_out, &chat()).is_none());
+        let no_claude =
+            anyhow::anyhow!("starting `claude` — is Claude Code installed in this image?");
+        assert!(gave_up(&no_claude, &chat()).is_none());
+    }
+
+    #[test]
+    fn spoken_it_is_the_satellite_s_sorry() {
+        let e = anyhow::Error::new(OutOfSteps);
+        assert_eq!(
+            gave_up(&e, &Thread::Room(None)).unwrap(),
+            super::later::COULD_NOT
+        );
     }
 }
