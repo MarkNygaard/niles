@@ -1,5 +1,11 @@
 //! A spoken turn handed to the assistant, answered when it is ready.
 //!
+//! Only what the fast model passes on, with `ask_the_assistant` or a
+//! tool server's tool left to the assistant. A spoken rule and a podcast
+//! are answered on the line instead (`keep_waiting`): a rule's answer
+//! asks "shall I save it?" almost every time, and only a reply on the
+//! line gets the microphone back for the answer.
+//!
 //! The assistant can take half a minute, and a satellite gives up after
 //! ten silent seconds; "still thinking" every few seconds kept it on the
 //! line, but the room heard nothing until the answer came. So the turn
@@ -17,6 +23,7 @@
 //! it, and nothing is said later.
 
 use super::{DispatchCtx, ask_assistant, assistant_on, keep_spoken_turn};
+use crate::chat_loop::AUTOMATION_CHANGES;
 use crate::prompt::SpeakerContext;
 use crate::voice_turns::VoiceTurns;
 use crate::{approvals, conversation, follow_up, profile};
@@ -68,19 +75,38 @@ impl SayInRoom for crate::wiring::notifications::WyomingDelivery {
     }
 }
 
-/// What a question in the answer means for the rest of the conversation.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum AfterAQuestion {
-    /// A rule is being worked out: what is said next goes to the
-    /// assistant too.
-    RuleInTalk,
-    Nothing,
+/// What the fast model reached for when it handed a turn on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Handed {
+    /// An automation tool: a rule is being worked out.
+    Rule,
+    /// A tool server's tool the household left to the assistant.
+    ToolServer,
+    /// `ask_the_assistant`.
+    Asked,
 }
 
-impl AfterAQuestion {
+impl Handed {
+    pub(crate) fn by(tool: &str) -> Self {
+        if AUTOMATION_CHANGES.contains(&tool) {
+            Self::Rule
+        } else if tool == ASK_THE_ASSISTANT {
+            Self::Asked
+        } else {
+            Self::ToolServer
+        }
+    }
+
+    /// Whether the turn ends with a holding line and the answer comes
+    /// later. Not for a rule, whose questions need the line kept open.
+    pub(crate) fn answered_later(self) -> bool {
+        !matches!(self, Self::Rule)
+    }
+
+    /// A question in the answer keeps a rule in talk: what is said next
+    /// goes to the assistant too.
     fn heard(self, ctx: &DispatchCtx, reply: &str) {
-        if matches!(self, Self::RuleInTalk)
-            && follow_up::asks(reply)
+        if follow_up::asks(reply)
             && let Some((_, proposals)) = ctx.automations.as_ref()
         {
             proposals.discussed();
@@ -174,9 +200,9 @@ fn later_in(
     Some((room, ctx.speak_later.clone()?))
 }
 
-/// Give a turn to the assistant. On a satellite, the reply is a holding
-/// line and the answer comes later; anywhere else it is the answer, and
-/// `None` when the assistant could not give one.
+/// Give a turn to the assistant. On a satellite, unless it is a rule, the
+/// reply is a holding line and the answer comes later; otherwise it is
+/// the answer, and `None` when the assistant could not give one.
 pub(crate) async fn hand_over(
     ctx: &DispatchCtx,
     peer: SocketAddr,
@@ -184,11 +210,15 @@ pub(crate) async fn hand_over(
     thread: &conversation::Thread,
     speaker: &SpeakerContext,
     system_prompt: &str,
-    after: AfterAQuestion,
+    handed: Handed,
 ) -> Option<String> {
-    let Some((room, voice)) = later_in(ctx, peer, thread) else {
+    let later = handed
+        .answered_later()
+        .then(|| later_in(ctx, peer, thread))
+        .flatten();
+    let Some((room, voice)) = later else {
         let reply = ask_assistant(ctx, peer, text, thread, speaker, system_prompt, &[]).await?;
-        after.heard(ctx, &reply);
+        handed.heard(ctx, &reply);
         return Some(reply);
     };
     let started = Instant::now();
@@ -211,7 +241,6 @@ pub(crate) async fn hand_over(
     let keep = {
         let (ctx, text, speaker) = (ctx.clone(), text.to_string(), speaker.clone());
         move |answer: &str| {
-            after.heard(&ctx, answer);
             keep_spoken_turn(&ctx, peer, &text, answer, &speaker, started);
         }
     };
@@ -354,6 +383,22 @@ mod tests {
         let _ = finish.send(());
         assert!(task.await.unwrap_err().is_cancelled());
         assert!(heard.said().is_empty());
+    }
+
+    #[test]
+    fn what_the_fast_model_asks_for_is_answered_later() {
+        assert_eq!(Handed::by(ASK_THE_ASSISTANT), Handed::Asked);
+        assert!(Handed::Asked.answered_later());
+        assert_eq!(Handed::by("linear__create_issue"), Handed::ToolServer);
+        assert!(Handed::ToolServer.answered_later());
+    }
+
+    #[test]
+    fn a_rule_is_answered_on_the_line_so_its_question_is_listened_for() {
+        for tool in AUTOMATION_CHANGES {
+            assert_eq!(Handed::by(tool), Handed::Rule, "{tool}");
+        }
+        assert!(!Handed::Rule.answered_later());
     }
 
     #[test]

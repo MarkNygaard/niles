@@ -1294,5 +1294,5 @@ since_pr = 544
 id = "voice-hands-off-to-assistant"
 category = "voice.general"
 summary = "A spoken question the assistant must answer gets a holding line at once; the answer is said by that satellite later"
-phrasings = ["what's in my inbox?", "make me a podcast about the Roskilde festival"]
+phrasings = ["what's in my inbox?", "what does the newest mail from the school say?"]
 since_pr = 577

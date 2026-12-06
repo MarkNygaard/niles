@@ -368,18 +368,15 @@ async fn tier1_reply(
         // A rule spoken aloud goes to the assistant when one is on: the
         // fast model dropped "half an hour after" and left out the
         // trigger, and five turns went by before the rule was right.
-        // Slower, so the satellite says it is on it and answers later.
-        if let Some(reply) = later::hand_over(
-            ctx,
-            peer,
-            text,
-            thread,
-            speaker,
-            &system_prompt,
-            later::AfterAQuestion::RuleInTalk,
-        )
-        .await
+        // Slower, but the satellite is kept waiting (`keep_waiting`), and
+        // waits on the line: "shall I save it?" is asked almost every
+        // time, and a pushed answer never gets the microphone back.
+        if let Some(reply) =
+            ask_assistant(ctx, peer, text, thread, speaker, &system_prompt, &[]).await
         {
+            if follow_up::asks(&reply) {
+                proposals.discussed();
+            }
             return Some(reply);
         }
     } else if artifacts::about_podcasts(text)
@@ -387,18 +384,10 @@ async fn tier1_reply(
     {
         // A spoken ask for a podcast goes straight to the assistant:
         // the fast model has no artifact tools with which to start the
-        // job. With no assistant on, the hand-off is a no-op and the
+        // job. With no assistant on, `ask_assistant` is a no-op and the
         // fast model answers as best it can.
-        if let Some(reply) = later::hand_over(
-            ctx,
-            peer,
-            text,
-            thread,
-            speaker,
-            &system_prompt,
-            later::AfterAQuestion::Nothing,
-        )
-        .await
+        if let Some(reply) =
+            ask_assistant(ctx, peer, text, thread, speaker, &system_prompt, &[]).await
         {
             return Some(reply);
         }
@@ -468,7 +457,7 @@ async fn tier1_reply(
                 thread,
                 speaker,
                 &system_prompt,
-                later::AfterAQuestion::RuleInTalk,
+                later::Handed::by(&tool),
             )
             .await
             {

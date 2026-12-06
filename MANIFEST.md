@@ -361,7 +361,7 @@ Niles is an AI-first home-automation system for private homes. It listens to nat
 ### `voice-hands-off-to-assistant` — example phrasings
 
 - what's in my inbox?
-- make me a podcast about the Roskilde festival
+- what does the newest mail from the school say?
 
 ### `voice-hard-to-undo-asks` — example phrasings
 
