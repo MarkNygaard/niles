@@ -26,6 +26,7 @@ use niles_tools::ToolRegistry;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// One run's grant: who it was started for, and — for a background job
@@ -44,7 +45,24 @@ struct Grant {
     /// The schedule's permission, when this run answers a schedule allowed
     /// to act on its own (NIL-87): re-scoped around each tool call.
     allows: Option<crate::schedules::Allowance>,
+    /// Set by the run's first tool call, so a run that then fails is
+    /// known to have been looking into something.
+    called: Arc<AtomicBool>,
 }
+
+/// A run that failed after it had called one of Niles's tools: it was
+/// looking into something. The fast model in its place would answer
+/// without anything the run found, and made up prices when it did.
+#[derive(Debug)]
+pub(crate) struct Researched;
+
+impl std::fmt::Display for Researched {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("after it had used its tools")
+    }
+}
+
+impl std::error::Error for Researched {}
 
 tokio::task_local! {
     /// The assistant whose tool call this is, for the length of the call.
@@ -331,6 +349,7 @@ impl Assistant {
         speaker: Option<String>,
         attachments: &[Attached],
     ) -> anyhow::Result<String> {
+        let called = Arc::new(AtomicBool::new(false));
         let turn = TurnToken::issue(
             &self.turns,
             Grant {
@@ -340,6 +359,7 @@ impl Assistant {
                 tools: None,
                 asker: crate::approvals::asker(),
                 via: chosen.via(),
+                called: called.clone(),
             },
         );
         let prompt = transcript(history, text);
@@ -349,7 +369,7 @@ impl Assistant {
             searching_section(searching),
             writing_section()
         );
-        match chosen {
+        let answer = match chosen {
             Chosen::ClaudeCode { cfg, token } => {
                 crate::claude_code::run(
                     crate::claude_code::Run::chat(cfg),
@@ -375,7 +395,14 @@ impl Assistant {
                 )
                 .await
             }
-        }
+        };
+        answer.map_err(|e| {
+            if called.load(Ordering::Relaxed) {
+                e.context(Researched)
+            } else {
+                e
+            }
+        })
     }
 
     /// A job nobody waits for, with only `tools` to work with: the
@@ -404,6 +431,7 @@ impl Assistant {
                 tools: Some(Arc::new(tools)),
                 asker: for_whom,
                 via: chosen.via(),
+                called: Arc::default(),
             },
         );
         match chosen {
@@ -487,6 +515,9 @@ async fn serve_mcp(
     let Some(grant) = grant else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
+    if message.get("method").and_then(Value::as_str) == Some("tools/call") {
+        grant.called.store(true, Ordering::Relaxed);
+    }
     // A spoken turn's call that is hard to undo waits for a yes, as the
     // fast model's does. Only the house's tools are checked: the `own`
     // artifact tools never lock anything, and `mcp::call` looks in
@@ -909,6 +940,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                 tools: None,
                 asker: None,
                 via: "claude",
+                called: Arc::default(),
             },
         );
         let key = token.0.clone();
@@ -951,6 +983,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                 tools: None,
                 asker: None,
                 via: "claude",
+                called: Arc::default(),
             },
         );
         let answered = client
@@ -1024,6 +1057,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                 tools: Some(Arc::new(review_tools())),
                 asker: None,
                 via: "claude",
+                called: Arc::default(),
             },
         );
         let names = tool_names(&assistant.mcp_url, &token.0).await;
@@ -1053,6 +1087,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                 tools: None,
                 asker: None,
                 via: "claude",
+                called: Arc::default(),
             },
         );
         let names = tool_names(&assistant.mcp_url, &turn.0).await;
@@ -1068,6 +1103,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                 tools: Some(Arc::new(ToolRegistry::new())),
                 asker: None,
                 via: "claude",
+                called: Arc::default(),
             },
         );
         assert!(tool_names(&assistant.mcp_url, &job.0).await.is_empty());
@@ -1096,6 +1132,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                 tools: Some(Arc::new(review_tools())),
                 asker: None,
                 via: "claude",
+                called: Arc::default(),
             },
         );
         let env: HashMap<String, String> = crate::chatgpt::environment(
@@ -1263,6 +1300,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                     in_chat: false,
                 }),
                 via: "claude",
+                called: Arc::default(),
             },
         );
         let mut headers = HeaderMap::new();
@@ -1303,6 +1341,39 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                 .unwrap(),
             5
         );
+    }
+
+    #[tokio::test]
+    async fn a_tool_call_marks_the_run_as_researching_and_a_listing_does_not() {
+        let (state, headers, token) = stub_state();
+        let called = state.turns.lock().unwrap()[&token.0].called.clone();
+        post(
+            &state,
+            &headers,
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+        )
+        .await;
+        assert!(!called.load(Ordering::Relaxed));
+        post(
+            &state,
+            &headers,
+            json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": { "name": "read_grocery_list", "arguments": {} }
+            }),
+        )
+        .await;
+        assert!(called.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_failure_after_research_still_says_why() {
+        let e =
+            anyhow::Error::new(TimedOut(std::time::Duration::from_secs(60))).context(Researched);
+        assert!(e.downcast_ref::<Researched>().is_some());
+        assert!(e.downcast_ref::<TimedOut>().is_some());
     }
 
     /// Each tool call of a chat turn is logged with its name, the
@@ -1380,6 +1451,7 @@ oauth_token_env = \"NILES_TEST_ASSISTANT_NONE_TOKEN\"
                 tools: Some(Arc::new(ToolRegistry::new())),
                 asker: None,
                 via: "claude",
+                called: Arc::default(),
             },
         );
         let mut headers = HeaderMap::new();
