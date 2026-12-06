@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/MarkNygaard/niles/compare/v0.14.0...v0.14.1) (2026-12-06)
+
+
+### Fixes
+
+* **niles-tools:** Claude Code gets a whole artifact page in one artifact_get (NIL-109) ([#572](https://github.com/MarkNygaard/niles/issues/572)) ([71332f1](https://github.com/MarkNygaard/niles/commit/71332f1ab07f51282f24b03bc26c21b1e16df739))
+
 ## [0.14.0](https://github.com/MarkNygaard/niles/compare/v0.13.0...v0.14.0) (2026-12-05)
 
 
