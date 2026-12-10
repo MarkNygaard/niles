@@ -82,6 +82,8 @@ pub struct TadoSource {
     /// device codes in flight means approving one and watching the
     /// other stay pending.
     pending: Mutex<Option<DeviceActivation>>,
+    /// What each zone reported last, so the log says when it changes.
+    pub(crate) last_read: crate::zones::LastRead,
 }
 
 impl TadoSource {
@@ -103,6 +105,7 @@ impl TadoSource {
             token: Mutex::new(None),
             home_id,
             pending: Mutex::new(None),
+            last_read: crate::zones::LastRead::default(),
         }
     }
 
