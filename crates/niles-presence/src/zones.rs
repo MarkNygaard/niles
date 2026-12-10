@@ -15,6 +15,7 @@ use crate::tado::TadoSource;
 use chrono::{DateTime, Utc};
 use niles_core::canonicalize_name;
 use serde::Deserialize;
+use std::collections::HashMap;
 
 /// One heating zone, with whatever it is currently reporting.
 #[derive(Debug, Clone, PartialEq)]
@@ -127,8 +128,12 @@ impl TadoSource {
             // zone that answered at all is likelier to be a shape we
             // have not seen than a dead valve.
             let reachable = state.link.as_ref().is_none_or(|l| l.state == "ONLINE");
-            let heating = state.heating(reachable);
-            let heating_power = state.heating_power(reachable);
+            let report = ZoneReport::new(&zone, room.as_deref(), &state, reachable);
+            let (heating, heating_power) = (report.heating, report.valve);
+            tracing::debug!("{report}");
+            if self.last_read.changed(zone.id, &report) {
+                tracing::info!("{report}");
+            }
             zones.push(Zone {
                 room,
                 placed_by,
@@ -216,9 +221,27 @@ impl TadoSource {
     /// the same failed request several more times.
     pub async fn boost_all(&self, celsius: f32, seconds: u32) -> Result<usize> {
         let listed = self.list_zones().await?;
+        let minutes = seconds / 60;
         let mut boosted = 0;
-        for zone in listed.into_iter().filter(|z| z.kind == "HEATING") {
-            self.boost(zone.id, celsius, seconds).await?;
+        for zone in listed {
+            let (id, name) = (zone.id, &zone.name);
+            if zone.kind != "HEATING" {
+                tracing::info!(
+                    "[heating] boost skipped zone {id} {name:?}: a {} zone, not heating",
+                    zone.kind
+                );
+                continue;
+            }
+            if let Err(e) = self.boost(id, celsius, seconds).await {
+                tracing::warn!(
+                    "[heating] boost: tado refused zone {id} {name:?} ({}), so the zones after it were not boosted",
+                    refusal(&e)
+                );
+                return Err(e);
+            }
+            tracing::info!(
+                "[heating] boost set zone {id} {name:?} to {celsius}° for {minutes} min"
+            );
             boosted += 1;
         }
         Ok(boosted)
@@ -310,6 +333,121 @@ pub fn match_room(zone_name: &str, rooms: &[String]) -> Option<String> {
     rooms.iter().find(|room| **room == canonical).cloned()
 }
 
+/// What tado said about one zone, and what Niles made of it: the
+/// `[heating]` log line.
+///
+/// The raw opening and link are kept beside the outcome, so a flame
+/// that looks wrong can be traced to tado's answer or to Niles's
+/// reading of it. Nothing about the home or the account goes in.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ZoneReport {
+    id: u64,
+    name: String,
+    room: Option<String>,
+    power: String,
+    target: Option<f32>,
+    /// tado's `heatingPower.percentage`, unreachable or not.
+    raw_power: Option<f32>,
+    /// `link.state` as sent, with the offline reason when there is one.
+    link: Option<String>,
+    /// The overlay's type and its termination's, as `MANUAL/TIMER`.
+    overlay: Option<String>,
+    reachable: bool,
+    valve: Option<f32>,
+    heating: bool,
+}
+
+impl ZoneReport {
+    fn new(zone: &ListedZone, room: Option<&str>, state: &ZoneState, reachable: bool) -> Self {
+        let link = state.link.as_ref().map(|l| match &l.reason {
+            Some(reason) => format!("{}({})", l.state, reason.code),
+            None => l.state.clone(),
+        });
+        let overlay = state.overlay.as_ref().map(|o| {
+            let ends = o.termination.as_ref().and_then(|t| t.kind.as_deref());
+            format!(
+                "{}/{}",
+                o.kind.as_deref().unwrap_or("?"),
+                ends.unwrap_or("?")
+            )
+        });
+        Self {
+            id: zone.id,
+            name: zone.name.clone(),
+            room: room.map(str::to_string),
+            power: state.setting.power.clone(),
+            target: state.setting.temperature.as_ref().map(|t| t.celsius),
+            raw_power: state
+                .activity_data_points
+                .heating_power
+                .as_ref()
+                .map(|p| p.percentage),
+            link,
+            overlay,
+            reachable,
+            valve: state.heating_power(reachable),
+            heating: state.heating(reachable),
+        }
+    }
+}
+
+impl std::fmt::Display for ZoneReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fn or_dash<T: std::fmt::Display>(value: Option<&T>) -> String {
+            value.map_or_else(|| "-".to_string(), ToString::to_string)
+        }
+        write!(
+            f,
+            "[heating] zone {} {:?} room={} power={} target={} heatingPower={} link={} overlay={} \
+             -> reachable={} valve={} heating={}",
+            self.id,
+            self.name,
+            or_dash(self.room.as_ref()),
+            self.power,
+            or_dash(self.target.as_ref()),
+            or_dash(self.raw_power.as_ref()),
+            or_dash(self.link.as_ref()),
+            or_dash(self.overlay.as_ref()),
+            self.reachable,
+            or_dash(self.valve.as_ref()),
+            self.heating,
+        )
+    }
+}
+
+/// The last report of each zone, so a zone is logged when it changes
+/// rather than on every two-minute poll of the dashboard.
+#[derive(Debug, Default)]
+pub(crate) struct LastRead(std::sync::Mutex<HashMap<u64, ZoneReport>>);
+
+impl LastRead {
+    /// Remember this read, and say whether it differs from the one
+    /// before. A zone's first read after start counts as a change.
+    #[must_use]
+    fn changed(&self, id: u64, report: &ZoneReport) -> bool {
+        let mut last = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if last.get(&id) == Some(report) {
+            return false;
+        }
+        last.insert(id, report.clone());
+        true
+    }
+}
+
+/// Why tado refused a write, for the log.
+///
+/// Not the error's own text: a failed request names its URL, and the
+/// URL has the home id in it.
+fn refusal(e: &Error) -> String {
+    match e {
+        Error::Http(e) if e.is_timeout() => "timed out".into(),
+        Error::Http(e) if e.is_connect() => "could not connect".into(),
+        Error::Http(_) => "the request failed".into(),
+        Error::BadStatus { status, body } => format!("HTTP {status}: {body}"),
+        other => other.to_string(),
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct ListedZone {
     id: u64,
@@ -369,12 +507,18 @@ struct Setting {
 
 #[derive(Debug, Deserialize)]
 struct Overlay {
+    /// `MANUAL` for one set by a person or an app.
+    #[serde(rename = "type", default)]
+    kind: Option<String>,
     #[serde(default)]
     termination: Option<Termination>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Termination {
+    /// `MANUAL`, `TIMER` or `TADO_MODE`.
+    #[serde(rename = "type", default)]
+    kind: Option<String>,
     /// Absent for a MANUAL override, which is what "until you resume
     /// schedule" is: it has no end until somebody gives it one.
     #[serde(default)]
@@ -384,6 +528,14 @@ struct Termination {
 #[derive(Debug, Deserialize)]
 struct Link {
     state: String,
+    /// Why it is offline, when it is: `{"code":"disconnectedDevice"}`.
+    #[serde(default)]
+    reason: Option<LinkReason>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LinkReason {
+    code: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -637,6 +789,100 @@ mod tests {
             serde_json::from_str(r#"{"setting":{"type":"HEATING","power":"ON"}}"#).expect("parses");
         assert!(state.link.is_none());
         assert!(state.sensor_data_points.humidity.is_none());
+    }
+
+    fn report_of(state: &ZoneState) -> ZoneReport {
+        let zone = ListedZone {
+            id: 4,
+            name: "Bedroom".into(),
+            kind: "HEATING".into(),
+        };
+        let reachable = state.link.as_ref().is_none_or(|l| l.state == "ONLINE");
+        ZoneReport::new(&zone, Some("bedroom"), state, reachable)
+    }
+
+    #[test]
+    fn a_zone_is_logged_on_its_first_read() {
+        let last = LastRead::default();
+        assert!(last.changed(4, &report_of(&state_with("ON", 0.0, "ONLINE"))));
+    }
+
+    #[test]
+    fn an_unchanged_read_is_not_logged_again() {
+        let last = LastRead::default();
+        let report = report_of(&state_with("ON", 0.0, "ONLINE"));
+        assert!(last.changed(4, &report));
+        assert!(!last.changed(4, &report));
+        assert!(!last.changed(4, &report));
+    }
+
+    #[test]
+    fn a_change_is_logged_once() {
+        // A boost opening the valve is the line worth having.
+        let last = LastRead::default();
+        assert!(last.changed(4, &report_of(&state_with("ON", 0.0, "ONLINE"))));
+        let opened = report_of(&state_with("ON", 80.0, "ONLINE"));
+        assert!(last.changed(4, &opened));
+        assert!(!last.changed(4, &opened));
+    }
+
+    #[test]
+    fn zones_are_remembered_apart() {
+        let last = LastRead::default();
+        let report = report_of(&state_with("ON", 0.0, "ONLINE"));
+        assert!(last.changed(4, &report));
+        assert!(last.changed(5, &report));
+    }
+
+    #[test]
+    fn an_unreachable_zone_still_shows_what_tado_said_about_its_valve() {
+        // The opening Niles drops is the one worth seeing when a flame
+        // stays outlined.
+        let state: ZoneState = serde_json::from_str(
+            r#"{
+                "setting": {"type":"HEATING","power":"ON","temperature":{"celsius":25.0}},
+                "link": {"state":"OFFLINE","reason":{"code":"disconnectedDevice","title":"Disconnected Device"}},
+                "activityDataPoints": {"heatingPower": {"type":"PERCENTAGE","percentage":67.0}}
+            }"#,
+        )
+        .expect("parses");
+        let line = report_of(&state).to_string();
+        assert!(line.contains("heatingPower=67 "), "{line}");
+        assert!(line.contains("link=OFFLINE(disconnectedDevice)"), "{line}");
+        assert!(
+            line.ends_with("reachable=false valve=- heating=false"),
+            "{line}"
+        );
+    }
+
+    #[test]
+    fn the_line_names_the_zone_its_room_and_its_overlay() {
+        let state: ZoneState = serde_json::from_str(
+            r#"{
+                "setting": {"type":"HEATING","power":"ON","temperature":{"celsius":25.0}},
+                "overlay": {"type":"MANUAL","termination":{"type":"TIMER","expiry":"2026-12-10T18:30:00Z"}},
+                "link": {"state":"ONLINE"},
+                "activityDataPoints": {"heatingPower": {"type":"PERCENTAGE","percentage":34.0}}
+            }"#,
+        )
+        .expect("parses");
+        assert_eq!(
+            report_of(&state).to_string(),
+            "[heating] zone 4 \"Bedroom\" room=bedroom power=ON target=25 heatingPower=34 \
+             link=ONLINE overlay=MANUAL/TIMER -> reachable=true valve=34 heating=true"
+        );
+    }
+
+    #[test]
+    fn a_zone_tado_says_nothing_about_is_logged_with_dashes() {
+        let state: ZoneState =
+            serde_json::from_str(r#"{"setting":{"type":"HEATING","power":"OFF"}}"#)
+                .expect("parses");
+        let line = report_of(&state).to_string();
+        assert!(
+            line.contains("target=- heatingPower=- link=- overlay=-"),
+            "{line}"
+        );
     }
 
     #[test]
